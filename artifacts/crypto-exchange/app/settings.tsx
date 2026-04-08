@@ -29,239 +29,223 @@ const LANGUAGES = [
   { code: "pt", label: "Português" },
 ];
 
-function SettingRow({ icon, label, value, onPress, danger, showArrow = true }: { icon: string; label: string; value?: string; onPress?: () => void; danger?: boolean; showArrow?: boolean }) {
+const METHOD_META: Record<AuthMethod, { icon: string; label: string; iconColor: string }> = {
+  email: { icon: "mail", label: "Email & Password", iconColor: "#628EEA" },
+  google: { icon: "globe", label: "Google", iconColor: "#EA4335" },
+  apple: { icon: "smartphone", label: "Apple", iconColor: "#848E9C" },
+  phone: { icon: "phone", label: "Phone Number", iconColor: "#0ECB81" },
+};
+
+function Row({ icon, iconColor, label, value, onPress, danger, right }: {
+  icon: string; iconColor?: string; label: string; value?: string;
+  onPress?: () => void; danger?: boolean; right?: React.ReactNode;
+}) {
   const { colors } = useTheme();
+  const ic = danger ? "#F6465D" : (iconColor ?? colors.primary);
   return (
     <TouchableOpacity style={[styles.row, { borderBottomColor: colors.border }]} onPress={onPress} activeOpacity={onPress ? 0.7 : 1} disabled={!onPress}>
-      <View style={[styles.rowIcon, { backgroundColor: (danger ? "#FF4B4B" : colors.primary) + "18" }]}>
-        <Feather name={icon as any} size={16} color={danger ? "#FF4B4B" : colors.primary} />
+      <View style={[styles.rowIcon, { backgroundColor: ic + "18" }]}>
+        <Feather name={icon as any} size={15} color={ic} />
       </View>
-      <Text style={[styles.rowLabel, { color: danger ? "#FF4B4B" : colors.foreground }]}>{label}</Text>
-      <View style={styles.rowRight}>
-        {value ? <Text style={[styles.rowValue, { color: colors.mutedForeground }]}>{value}</Text> : null}
-        {showArrow && onPress ? <Feather name="chevron-right" size={16} color={colors.mutedForeground} /> : null}
-      </View>
+      <Text style={[styles.rowLabel, { color: danger ? "#F6465D" : colors.foreground }]}>{label}</Text>
+      {right ?? (
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+          {value && <Text style={[styles.rowValue, { color: colors.mutedForeground }]}>{value}</Text>}
+          {onPress && <Feather name="chevron-right" size={15} color={colors.mutedForeground} />}
+        </View>
+      )}
     </TouchableOpacity>
   );
 }
 
-function SettingSwitch({ icon, label, value, onValueChange }: { icon: string; label: string; value: boolean; onValueChange: (v: boolean) => void }) {
+function SwitchRow({ icon, iconColor, label, value, onChange }: { icon: string; iconColor?: string; label: string; value: boolean; onChange: (v: boolean) => void }) {
   const { colors } = useTheme();
+  const ic = iconColor ?? colors.primary;
   return (
     <View style={[styles.row, { borderBottomColor: colors.border }]}>
-      <View style={[styles.rowIcon, { backgroundColor: colors.primary + "18" }]}>
-        <Feather name={icon as any} size={16} color={colors.primary} />
+      <View style={[styles.rowIcon, { backgroundColor: ic + "18" }]}>
+        <Feather name={icon as any} size={15} color={ic} />
       </View>
       <Text style={[styles.rowLabel, { color: colors.foreground }]}>{label}</Text>
-      <Switch value={value} onValueChange={(v) => { Haptics.selectionAsync(); onValueChange(v); }} trackColor={{ false: colors.border, true: colors.primary }} thumbColor={Platform.OS === "android" ? colors.primaryForeground : undefined} />
+      <Switch value={value} onValueChange={(v) => { Haptics.selectionAsync(); onChange(v); }} trackColor={{ false: colors.border, true: colors.primary }} thumbColor={Platform.OS === "android" ? "#fff" : undefined} />
     </View>
   );
 }
 
-function SectionHeader({ label }: { label: string }) {
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
   const { colors } = useTheme();
-  return <Text style={[styles.sectionHeader, { color: colors.mutedForeground }]}>{label}</Text>;
+  return (
+    <View style={{ marginBottom: 4 }}>
+      <Text style={[styles.sectionTitle, { color: colors.mutedForeground }]}>{title}</Text>
+      <View style={[styles.sectionCard, { backgroundColor: colors.card, borderColor: colors.border }]}>{children}</View>
+    </View>
+  );
 }
 
-const AUTH_METHOD_META: Record<AuthMethod, { icon: string; label: string }> = {
-  email: { icon: "mail", label: "Email & Password" },
-  google: { icon: "grid", label: "Google" },
-  apple: { icon: "smartphone", label: "Apple" },
-  phone: { icon: "phone", label: "Phone Number" },
-};
+function PickerScreen({ title, options, selected, onSelect, onBack }: { title: string; options: { label: string; value: string }[]; selected: string; onSelect: (v: string) => void; onBack: () => void }) {
+  const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
+  const topPad = Platform.OS === "web" ? 20 : insets.top + 8;
+  return (
+    <View style={[styles.screen, { backgroundColor: colors.background }]}>
+      <View style={[styles.pageHeader, { paddingTop: topPad, backgroundColor: colors.card, borderBottomColor: colors.border }]}>
+        <TouchableOpacity onPress={onBack} style={styles.backBtn}><Feather name="arrow-left" size={20} color={colors.foreground} /></TouchableOpacity>
+        <Text style={[styles.pageTitle, { color: colors.foreground }]}>{title}</Text>
+        <View style={{ width: 40 }} />
+      </View>
+      <ScrollView>
+        {options.map((o, i) => (
+          <TouchableOpacity key={o.value} style={[styles.pickerRow, { borderBottomColor: colors.border, backgroundColor: selected === o.value ? colors.primary + "10" : "transparent" }]} onPress={() => { onSelect(o.value); Haptics.selectionAsync(); }}>
+            <Text style={[styles.pickerLabel, { color: selected === o.value ? colors.primary : colors.foreground }]}>{o.label}</Text>
+            {selected === o.value && <Feather name="check" size={17} color={colors.primary} />}
+          </TouchableOpacity>
+        ))}
+      </ScrollView>
+    </View>
+  );
+}
 
 export default function SettingsScreen() {
-  const { colors } = useTheme();
+  const { colors, toggleScheme, scheme } = useTheme();
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { user, updateUser, logout, linkAccount, unlinkAccount } = useAuth();
-  const topPad = Platform.OS === "web" ? 67 : insets.top;
-
+  const topPad = Platform.OS === "web" ? 20 : insets.top + 8;
   const [editName, setEditName] = useState(false);
   const [nameInput, setNameInput] = useState(user?.displayName ?? "");
-  const [showCurrencyPicker, setShowCurrencyPicker] = useState(false);
-  const [showLangPicker, setShowLangPicker] = useState(false);
+  const [picker, setPicker] = useState<null | "currency" | "language">(null);
 
-  const handleLogout = () => {
-    Alert.alert("Sign Out", "Are you sure you want to sign out?", [
-      { text: "Cancel", style: "cancel" },
-      { text: "Sign Out", style: "destructive", onPress: async () => { await logout(); router.replace("/auth"); } },
-    ]);
+  const handleLogout = () => Alert.alert("Sign Out", "Are you sure you want to sign out?", [
+    { text: "Cancel", style: "cancel" },
+    { text: "Sign Out", style: "destructive", onPress: async () => { await logout(); router.replace("/auth"); } },
+  ]);
+
+  const handleLink = async (method: AuthMethod) => {
+    const id = method === "email" ? (user?.email ?? "linked@example.com") : method === "phone" ? "+10000000000" : `${method}_${Date.now()}`;
+    try { await linkAccount(method, id); Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); Alert.alert("Linked", `${METHOD_META[method].label} linked to your account.`); }
+    catch (e: any) { Alert.alert("Error", e.message); }
   };
 
-  const handleLinkAccount = async (method: AuthMethod) => {
-    const identifier = method === "email" ? (user?.email ?? "linked@example.com") : method === "phone" ? "+10000000000" : `${method}_${Date.now()}`;
-    try {
-      await linkAccount(method, identifier);
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      Alert.alert("Linked!", `${AUTH_METHOD_META[method].label} has been linked to your account.`);
-    } catch (err: any) {
-      Alert.alert("Error", err?.message ?? "Failed to link account");
-    }
-  };
+  const handleUnlink = (method: AuthMethod) => Alert.alert("Unlink", `Remove ${METHOD_META[method].label}?`, [
+    { text: "Cancel", style: "cancel" },
+    { text: "Unlink", style: "destructive", onPress: async () => { try { await unlinkAccount(method); } catch (e: any) { Alert.alert("Error", e.message); } } },
+  ]);
 
-  const handleUnlink = (method: AuthMethod) => {
-    Alert.alert("Unlink Account", `Remove ${AUTH_METHOD_META[method].label} from your account?`, [
-      { text: "Cancel", style: "cancel" },
-      { text: "Unlink", style: "destructive", onPress: async () => { try { await unlinkAccount(method); } catch (e: any) { Alert.alert("Error", e.message); } } },
-    ]);
-  };
+  if (picker === "currency") return <PickerScreen title="Currency" options={CURRENCIES.map((c) => ({ label: c, value: c }))} selected={user?.currency ?? "USD"} onSelect={async (v) => { await updateUser({ currency: v }); setPicker(null); }} onBack={() => setPicker(null)} />;
+  if (picker === "language") return <PickerScreen title="Language" options={LANGUAGES.map((l) => ({ label: l.label, value: l.code }))} selected={user?.language ?? "en"} onSelect={async (v) => { await updateUser({ language: v }); setPicker(null); }} onBack={() => setPicker(null)} />;
 
+  if (!user) {
+    return (
+      <View style={[styles.screen, { backgroundColor: colors.background }]}>
+        <View style={[styles.pageHeader, { paddingTop: topPad, backgroundColor: colors.card, borderBottomColor: colors.border }]}>
+          <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}><Feather name="arrow-left" size={20} color={colors.foreground} /></TouchableOpacity>
+          <Text style={[styles.pageTitle, { color: colors.foreground }]}>Settings</Text>
+          <View style={{ width: 40 }} />
+        </View>
+        <View style={styles.guestCenter}>
+          <View style={[styles.guestIconCircle, { backgroundColor: colors.secondary }]}>
+            <Feather name="user" size={36} color={colors.mutedForeground} />
+          </View>
+          <Text style={[styles.guestTitle, { color: colors.foreground }]}>Not Signed In</Text>
+          <Text style={[styles.guestSub, { color: colors.mutedForeground }]}>Sign in to access your profile, security settings, and linked accounts.</Text>
+          <TouchableOpacity style={[styles.signInBtn, { backgroundColor: colors.primary }]} onPress={() => router.push("/auth")} activeOpacity={0.85}>
+            <Text style={[styles.signInBtnText, { color: colors.primaryForeground }]}>Sign In</Text>
+          </TouchableOpacity>
+          <View style={{ marginTop: 32, width: "100%", gap: 10 }}>
+            <Section title="GENERAL">
+              <Row icon="message-circle" iconColor="#628EEA" label="Contact Support" onPress={() => router.push("/support")} />
+              <Row icon="file-text" iconColor="#9945FF" label="Terms & Conditions" onPress={() => router.push("/terms")} />
+              <Row icon="moon" iconColor="#848E9C" label={scheme === "dark" ? "Light Mode" : "Dark Mode"} onPress={toggleScheme} />
+            </Section>
+          </View>
+        </View>
+      </View>
+    );
+  }
+
+  const linkedMethods = user.linkedAccounts.map((a) => a.method);
   const allMethods: AuthMethod[] = ["email", "google", "apple", "phone"];
-  const linkedMethods = user?.linkedAccounts.map((a) => a.method) ?? [];
-
-  if (showCurrencyPicker) {
-    return (
-      <View style={[styles.screen, { backgroundColor: colors.background }]}>
-        <View style={[styles.header, { paddingTop: topPad, borderBottomColor: colors.border }]}>
-          <TouchableOpacity onPress={() => setShowCurrencyPicker(false)}><Feather name="arrow-left" size={22} color={colors.foreground} /></TouchableOpacity>
-          <Text style={[styles.headerTitle, { color: colors.foreground }]}>Currency</Text>
-          <View style={{ width: 22 }} />
-        </View>
-        <ScrollView>
-          {CURRENCIES.map((c) => (
-            <TouchableOpacity key={c} style={[styles.pickerRow, { borderBottomColor: colors.border }]} onPress={async () => { await updateUser({ currency: c }); setShowCurrencyPicker(false); Haptics.selectionAsync(); }}>
-              <Text style={[styles.pickerLabel, { color: colors.foreground }]}>{c}</Text>
-              {user?.currency === c && <Feather name="check" size={18} color={colors.primary} />}
-            </TouchableOpacity>
-          ))}
-        </ScrollView>
-      </View>
-    );
-  }
-
-  if (showLangPicker) {
-    return (
-      <View style={[styles.screen, { backgroundColor: colors.background }]}>
-        <View style={[styles.header, { paddingTop: topPad, borderBottomColor: colors.border }]}>
-          <TouchableOpacity onPress={() => setShowLangPicker(false)}><Feather name="arrow-left" size={22} color={colors.foreground} /></TouchableOpacity>
-          <Text style={[styles.headerTitle, { color: colors.foreground }]}>Language</Text>
-          <View style={{ width: 22 }} />
-        </View>
-        <ScrollView>
-          {LANGUAGES.map((l) => (
-            <TouchableOpacity key={l.code} style={[styles.pickerRow, { borderBottomColor: colors.border }]} onPress={async () => { await updateUser({ language: l.code }); setShowLangPicker(false); Haptics.selectionAsync(); }}>
-              <Text style={[styles.pickerLabel, { color: colors.foreground }]}>{l.label}</Text>
-              {user?.language === l.code && <Feather name="check" size={18} color={colors.primary} />}
-            </TouchableOpacity>
-          ))}
-        </ScrollView>
-      </View>
-    );
-  }
 
   return (
     <View style={[styles.screen, { backgroundColor: colors.background }]}>
-      <View style={[styles.header, { paddingTop: topPad, borderBottomColor: colors.border }]}>
-        <TouchableOpacity onPress={() => router.back()}><Feather name="arrow-left" size={22} color={colors.foreground} /></TouchableOpacity>
-        <Text style={[styles.headerTitle, { color: colors.foreground }]}>Settings</Text>
-        <View style={{ width: 22 }} />
+      <View style={[styles.pageHeader, { paddingTop: topPad, backgroundColor: colors.card, borderBottomColor: colors.border }]}>
+        <TouchableOpacity onPress={() => router.back()} style={styles.backBtn}><Feather name="arrow-left" size={20} color={colors.foreground} /></TouchableOpacity>
+        <Text style={[styles.pageTitle, { color: colors.foreground }]}>Settings</Text>
+        <View style={{ width: 40 }} />
       </View>
 
-      <ScrollView contentContainerStyle={{ paddingBottom: 40 }} showsVerticalScrollIndicator={false}>
-        {user ? (
-          <>
-            <View style={[styles.profileCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
-              <View style={[styles.avatar, { backgroundColor: colors.primary }]}>
-                <Text style={styles.avatarText}>{(user.displayName ?? "?")[0].toUpperCase()}</Text>
+      <ScrollView contentContainerStyle={{ paddingBottom: 48 }} showsVerticalScrollIndicator={false}>
+        <View style={[styles.profileCard, { backgroundColor: colors.card, borderBottomColor: colors.border }]}>
+          <View style={[styles.avatarBig, { backgroundColor: colors.primary }]}>
+            <Text style={styles.avatarBigText}>{(user.displayName ?? "?")[0].toUpperCase()}</Text>
+          </View>
+          <View style={{ flex: 1 }}>
+            {editName ? (
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                <TextInput style={[styles.nameInput, { color: colors.foreground, borderColor: colors.primary, flex: 1 }]} value={nameInput} onChangeText={setNameInput} autoFocus returnKeyType="done" onSubmitEditing={async () => { await updateUser({ displayName: nameInput }); setEditName(false); }} />
+                <TouchableOpacity onPress={async () => { await updateUser({ displayName: nameInput }); setEditName(false); }}>
+                  <View style={[styles.saveBtn, { backgroundColor: colors.primary }]}><Text style={[styles.saveBtnText, { color: colors.primaryForeground }]}>Save</Text></View>
+                </TouchableOpacity>
               </View>
-              <View style={{ flex: 1 }}>
-                {editName ? (
-                  <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                    <TextInput
-                      style={[styles.nameInput, { color: colors.foreground, borderColor: colors.primary }]}
-                      value={nameInput}
-                      onChangeText={setNameInput}
-                      autoFocus
-                      returnKeyType="done"
-                      onSubmitEditing={async () => { await updateUser({ displayName: nameInput }); setEditName(false); }}
-                    />
-                    <TouchableOpacity onPress={async () => { await updateUser({ displayName: nameInput }); setEditName(false); }}>
-                      <Feather name="check" size={18} color={colors.primary} />
-                    </TouchableOpacity>
-                  </View>
-                ) : (
-                  <TouchableOpacity onPress={() => setEditName(true)} style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                    <Text style={[styles.profileName, { color: colors.foreground }]}>{user.displayName}</Text>
-                    <Feather name="edit-2" size={14} color={colors.mutedForeground} />
-                  </TouchableOpacity>
-                )}
-                <Text style={[styles.profileEmail, { color: colors.mutedForeground }]}>{user.email || user.phone || user.primaryMethod}</Text>
-                <Text style={[styles.profileJoined, { color: colors.mutedForeground }]}>Member since {new Date(user.createdAt).toLocaleDateString()}</Text>
-              </View>
-            </View>
-
-            <SectionHeader label="NOTIFICATIONS" />
-            <View style={[styles.section, { backgroundColor: colors.card, borderColor: colors.border }]}>
-              <SettingSwitch icon="bell" label="Push Notifications" value={user.notificationsEnabled} onValueChange={(v) => updateUser({ notificationsEnabled: v })} />
-              <SettingSwitch icon="trending-up" label="Price Alerts" value={user.priceAlertsEnabled} onValueChange={(v) => updateUser({ priceAlertsEnabled: v })} />
-            </View>
-
-            <SectionHeader label="SECURITY" />
-            <View style={[styles.section, { backgroundColor: colors.card, borderColor: colors.border }]}>
-              <SettingSwitch icon="shield" label="Two-Factor Auth (2FA)" value={user.twoFactorEnabled} onValueChange={(v) => { updateUser({ twoFactorEnabled: v }); if (v) Alert.alert("2FA Enabled", "Two-factor authentication is now active. (Demo)"); }} />
-              <SettingRow icon="key" label="Change Password" onPress={() => Alert.alert("Change Password", "A password reset link would be sent to your email.\n\n(Demo mode)")} />
-              <SettingRow icon="activity" label="Login History" onPress={() => Alert.alert("Login History", `Last login: ${new Date(user.lastLogin).toLocaleString()}\nPrimary method: ${user.primaryMethod}`)} />
-            </View>
-
-            <SectionHeader label="LINKED ACCOUNTS" />
-            <View style={[styles.section, { backgroundColor: colors.card, borderColor: colors.border }]}>
-              {allMethods.map((method) => {
-                const linked = linkedMethods.includes(method);
-                const meta = AUTH_METHOD_META[method];
-                return (
-                  <View key={method} style={[styles.row, { borderBottomColor: colors.border }]}>
-                    <View style={[styles.rowIcon, { backgroundColor: linked ? "#00C087" + "18" : colors.secondary }]}>
-                      <Feather name={meta.icon as any} size={16} color={linked ? "#00C087" : colors.mutedForeground} />
-                    </View>
-                    <Text style={[styles.rowLabel, { color: colors.foreground }]}>{meta.label}</Text>
-                    <TouchableOpacity
-                      onPress={() => linked ? handleUnlink(method) : handleLinkAccount(method)}
-                      style={[styles.linkBtn, { backgroundColor: linked ? "#FF4B4B" + "15" : colors.primary + "15" }]}
-                    >
-                      <Text style={[styles.linkBtnText, { color: linked ? "#FF4B4B" : colors.primary }]}>{linked ? "Unlink" : "Link"}</Text>
-                    </TouchableOpacity>
-                  </View>
-                );
-              })}
-            </View>
-
-            <SectionHeader label="PREFERENCES" />
-            <View style={[styles.section, { backgroundColor: colors.card, borderColor: colors.border }]}>
-              <SettingRow icon="dollar-sign" label="Display Currency" value={user.currency} onPress={() => setShowCurrencyPicker(true)} />
-              <SettingRow icon="globe" label="Language" value={LANGUAGES.find((l) => l.code === user.language)?.label ?? user.language} onPress={() => setShowLangPicker(true)} />
-            </View>
-
-            <SectionHeader label="SUPPORT & LEGAL" />
-            <View style={[styles.section, { backgroundColor: colors.card, borderColor: colors.border }]}>
-              <SettingRow icon="message-circle" label="Contact Support" onPress={() => router.push("/support")} />
-              <SettingRow icon="file-text" label="Terms & Conditions" onPress={() => router.push("/terms")} />
-              <SettingRow icon="shield" label="Privacy Policy" onPress={() => router.push("/terms")} />
-              <SettingRow icon="info" label="App Version" value="1.0.0" showArrow={false} />
-            </View>
-
-            <View style={{ padding: 16 }}>
-              <TouchableOpacity style={[styles.logoutBtn, { backgroundColor: "#FF4B4B" + "15", borderColor: "#FF4B4B" + "30" }]} onPress={handleLogout} activeOpacity={0.85}>
-                <Feather name="log-out" size={18} color="#FF4B4B" />
-                <Text style={[styles.logoutText]}>Sign Out</Text>
+            ) : (
+              <TouchableOpacity onPress={() => setEditName(true)} style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                <Text style={[styles.profileName, { color: colors.foreground }]}>{user.displayName}</Text>
+                <Feather name="edit-2" size={13} color={colors.mutedForeground} />
               </TouchableOpacity>
-            </View>
-          </>
-        ) : (
-          <View style={styles.guestContainer}>
-            <Feather name="user" size={48} color={colors.mutedForeground} />
-            <Text style={[styles.guestTitle, { color: colors.foreground }]}>Not Signed In</Text>
-            <Text style={[styles.guestSub, { color: colors.mutedForeground }]}>Sign in to access settings, security, and linked accounts.</Text>
-            <TouchableOpacity style={[styles.signInBtn, { backgroundColor: colors.primary }]} onPress={() => router.push("/auth")} activeOpacity={0.85}>
-              <Text style={[styles.signInBtnText, { color: colors.primaryForeground }]}>Sign In</Text>
-            </TouchableOpacity>
-            <SectionHeader label="GENERAL" />
-            <View style={[styles.section, { backgroundColor: colors.card, borderColor: colors.border }]}>
-              <SettingRow icon="message-circle" label="Contact Support" onPress={() => router.push("/support")} />
-              <SettingRow icon="file-text" label="Terms & Conditions" onPress={() => router.push("/terms")} />
+            )}
+            <Text style={[styles.profileSub, { color: colors.mutedForeground }]}>{user.email || user.phone || user.primaryMethod}</Text>
+            <View style={[styles.memberBadge, { backgroundColor: colors.primary + "15" }]}>
+              <Feather name="star" size={10} color={colors.primary} />
+              <Text style={[styles.memberBadgeText, { color: colors.primary }]}>Member since {new Date(user.createdAt).toLocaleDateString(undefined, { month: "short", year: "numeric" })}</Text>
             </View>
           </View>
-        )}
+        </View>
+
+        <View style={{ padding: 16, gap: 4 }}>
+          <Section title="NOTIFICATIONS">
+            <SwitchRow icon="bell" iconColor="#F0B90B" label="Push Notifications" value={user.notificationsEnabled} onChange={(v) => updateUser({ notificationsEnabled: v })} />
+            <SwitchRow icon="trending-up" iconColor="#0ECB81" label="Price Alerts" value={user.priceAlertsEnabled} onChange={(v) => updateUser({ priceAlertsEnabled: v })} />
+          </Section>
+
+          <Section title="SECURITY">
+            <SwitchRow icon="shield" iconColor="#628EEA" label="Two-Factor Authentication" value={user.twoFactorEnabled} onChange={(v) => { updateUser({ twoFactorEnabled: v }); if (v) Alert.alert("2FA Enabled", "Two-factor authentication is now active."); }} />
+            <Row icon="lock" iconColor="#9945FF" label="Change Password" onPress={() => Alert.alert("Reset Password", "A reset link will be sent to your email.\n\n(Demo mode)")} />
+            <Row icon="clock" iconColor="#848E9C" label="Login History" value={new Date(user.lastLogin).toLocaleDateString()} onPress={() => Alert.alert("Last Login", new Date(user.lastLogin).toLocaleString())} />
+          </Section>
+
+          <Section title="LINKED ACCOUNTS">
+            {allMethods.map((m) => {
+              const linked = linkedMethods.includes(m);
+              const meta = METHOD_META[m];
+              return (
+                <Row key={m} icon={meta.icon} iconColor={linked ? "#0ECB81" : colors.mutedForeground} label={meta.label}
+                  right={
+                    <TouchableOpacity style={[styles.linkBtn, { backgroundColor: linked ? "#F6465D15" : colors.primary + "15" }]} onPress={() => linked ? handleUnlink(m) : handleLink(m)}>
+                      <Text style={[styles.linkBtnText, { color: linked ? "#F6465D" : colors.primary }]}>{linked ? "Unlink" : "Link"}</Text>
+                    </TouchableOpacity>
+                  }
+                />
+              );
+            })}
+          </Section>
+
+          <Section title="PREFERENCES">
+            <Row icon="dollar-sign" iconColor="#F0B90B" label="Display Currency" value={user.currency} onPress={() => setPicker("currency")} />
+            <Row icon="globe" iconColor="#628EEA" label="Language" value={LANGUAGES.find((l) => l.code === user.language)?.label ?? user.language} onPress={() => setPicker("language")} />
+            <Row icon="moon" iconColor="#848E9C" label={scheme === "dark" ? "Switch to Light Mode" : "Switch to Dark Mode"} onPress={toggleScheme} />
+          </Section>
+
+          <Section title="SUPPORT & LEGAL">
+            <Row icon="message-circle" iconColor="#628EEA" label="Contact Support" onPress={() => router.push("/support")} />
+            <Row icon="file-text" iconColor="#9945FF" label="Terms & Conditions" onPress={() => router.push("/terms")} />
+            <Row icon="info" iconColor="#848E9C" label="App Version" value="1.0.0" />
+          </Section>
+
+          <TouchableOpacity style={[styles.logoutBtn, { backgroundColor: "#F6465D10", borderColor: "#F6465D25" }]} onPress={handleLogout} activeOpacity={0.85}>
+            <Feather name="log-out" size={17} color="#F6465D" />
+            <Text style={styles.logoutText}>Sign Out</Text>
+          </TouchableOpacity>
+        </View>
       </ScrollView>
     </View>
   );
@@ -269,30 +253,34 @@ export default function SettingsScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 20, paddingBottom: 12, borderBottomWidth: StyleSheet.hairlineWidth },
-  headerTitle: { fontSize: 18, fontFamily: "Inter_700Bold" },
-  profileCard: { margin: 16, flexDirection: "row", alignItems: "center", gap: 14, padding: 16, borderRadius: 16, borderWidth: 1 },
-  avatar: { width: 56, height: 56, borderRadius: 28, alignItems: "center", justifyContent: "center" },
-  avatarText: { fontSize: 22, fontFamily: "Inter_700Bold", color: "#fff" },
-  profileName: { fontSize: 17, fontFamily: "Inter_700Bold" },
-  profileEmail: { fontSize: 13, fontFamily: "Inter_400Regular", marginTop: 2 },
-  profileJoined: { fontSize: 11, fontFamily: "Inter_400Regular", marginTop: 1 },
-  nameInput: { flex: 1, fontSize: 16, fontFamily: "Inter_600SemiBold", borderBottomWidth: 1, paddingVertical: 2 },
-  sectionHeader: { fontSize: 11, fontFamily: "Inter_600SemiBold", letterSpacing: 0.8, paddingHorizontal: 20, paddingTop: 20, paddingBottom: 6 },
-  section: { marginHorizontal: 16, borderRadius: 16, borderWidth: 1, overflow: "hidden" },
+  pageHeader: { flexDirection: "row", alignItems: "center", paddingHorizontal: 16, paddingBottom: 14, borderBottomWidth: StyleSheet.hairlineWidth },
+  backBtn: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center" },
+  pageTitle: { flex: 1, fontSize: 17, fontFamily: "Inter_700Bold", textAlign: "center" },
+  profileCard: { flexDirection: "row", alignItems: "flex-start", gap: 16, padding: 20, borderBottomWidth: StyleSheet.hairlineWidth },
+  avatarBig: { width: 64, height: 64, borderRadius: 32, alignItems: "center", justifyContent: "center", flexShrink: 0 },
+  avatarBigText: { fontSize: 26, fontFamily: "Inter_700Bold", color: "#fff" },
+  profileName: { fontSize: 18, fontFamily: "Inter_700Bold" },
+  profileSub: { fontSize: 13, fontFamily: "Inter_400Regular", marginTop: 2 },
+  memberBadge: { flexDirection: "row", alignItems: "center", gap: 4, alignSelf: "flex-start", paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6, marginTop: 6 },
+  memberBadgeText: { fontSize: 10, fontFamily: "Inter_600SemiBold" },
+  nameInput: { fontSize: 16, fontFamily: "Inter_600SemiBold", borderBottomWidth: 1.5, paddingVertical: 2 },
+  saveBtn: { paddingHorizontal: 12, paddingVertical: 5, borderRadius: 8 },
+  saveBtnText: { fontSize: 12, fontFamily: "Inter_700Bold" },
+  sectionTitle: { fontSize: 11, fontFamily: "Inter_600SemiBold", letterSpacing: 0.8, marginBottom: 8, marginLeft: 4, marginTop: 16 },
+  sectionCard: { borderRadius: 16, borderWidth: StyleSheet.hairlineWidth, overflow: "hidden" },
   row: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, paddingVertical: 14, borderBottomWidth: StyleSheet.hairlineWidth },
-  rowIcon: { width: 34, height: 34, borderRadius: 10, alignItems: "center", justifyContent: "center" },
+  rowIcon: { width: 32, height: 32, borderRadius: 9, alignItems: "center", justifyContent: "center" },
   rowLabel: { flex: 1, fontSize: 14, fontFamily: "Inter_500Medium" },
-  rowRight: { flexDirection: "row", alignItems: "center", gap: 6 },
   rowValue: { fontSize: 13, fontFamily: "Inter_400Regular" },
   linkBtn: { paddingHorizontal: 12, paddingVertical: 5, borderRadius: 8 },
-  linkBtnText: { fontSize: 12, fontFamily: "Inter_600SemiBold" },
-  logoutBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10, paddingVertical: 14, borderRadius: 14, borderWidth: 1 },
-  logoutText: { fontSize: 15, fontFamily: "Inter_600SemiBold", color: "#FF4B4B" },
-  guestContainer: { padding: 20, alignItems: "center", gap: 10 },
-  guestTitle: { fontSize: 20, fontFamily: "Inter_700Bold" },
-  guestSub: { fontSize: 13, fontFamily: "Inter_400Regular", textAlign: "center" },
-  signInBtn: { paddingHorizontal: 40, paddingVertical: 14, borderRadius: 14, marginTop: 8 },
+  linkBtnText: { fontSize: 12, fontFamily: "Inter_700Bold" },
+  logoutBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10, paddingVertical: 15, borderRadius: 14, borderWidth: 1, marginTop: 12 },
+  logoutText: { fontSize: 15, fontFamily: "Inter_600SemiBold", color: "#F6465D" },
+  guestCenter: { flex: 1, alignItems: "center", padding: 24 },
+  guestIconCircle: { width: 88, height: 88, borderRadius: 28, alignItems: "center", justifyContent: "center", marginTop: 40, marginBottom: 16 },
+  guestTitle: { fontSize: 22, fontFamily: "Inter_700Bold" },
+  guestSub: { fontSize: 13, fontFamily: "Inter_400Regular", textAlign: "center", lineHeight: 20, marginTop: 6 },
+  signInBtn: { paddingHorizontal: 40, paddingVertical: 14, borderRadius: 14, marginTop: 20 },
   signInBtnText: { fontSize: 15, fontFamily: "Inter_700Bold" },
   pickerRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 20, paddingVertical: 16, borderBottomWidth: StyleSheet.hairlineWidth },
   pickerLabel: { fontSize: 15, fontFamily: "Inter_500Medium" },
