@@ -16,8 +16,9 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme } from "@/context/ThemeContext";
 import { useWallet, COIN_PRICES } from "@/context/WalletContext";
 import { MARKET_DATA, formatPrice } from "@/data/marketData";
+import CoinLogo from "@/components/CoinLogo";
 
-const SWAPPABLE = ["BTC", "ETH", "BNB", "SOL", "ADA", "AVAX", "USDT", "USDC", "MATIC", "LINK", "DOT"];
+const SWAPPABLE = ["BTC", "ETH", "BNB", "SOL", "XRP", "ADA", "AVAX", "MATIC", "LINK", "DOT", "NEAR", "ARB", "OP", "APT", "SUI", "USDT", "USDC"];
 
 export default function SwapScreen() {
   const { colors } = useTheme();
@@ -42,23 +43,16 @@ export default function SwapScreen() {
   const slippageAmount = toAmount * (parseFloat(slippage) / 100);
   const minReceived = toAmount - slippageAmount;
   const fee = usdValue * 0.001;
-
   const fromCoin = MARKET_DATA.find((c) => c.symbol === fromSymbol);
   const toCoin = MARKET_DATA.find((c) => c.symbol === toSymbol);
 
   const handleSwap = () => {
-    if (numAmount <= 0) {
-      Alert.alert("Invalid Amount", "Please enter an amount.");
-      return;
-    }
-    if (!fromBalance || fromBalance.balance < numAmount) {
-      Alert.alert("Insufficient Balance", `Not enough ${fromSymbol}.`);
-      return;
-    }
+    if (numAmount <= 0) { Alert.alert("Enter Amount"); return; }
+    if (!fromBalance || fromBalance.balance < numAmount) { Alert.alert("Insufficient Balance", `Not enough ${fromSymbol}.`); return; }
     const success = swapCoins(fromSymbol, toSymbol, numAmount);
     if (success) {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      Alert.alert("Swap Successful!", `Swapped ${numAmount} ${fromSymbol} for ${toAmount.toFixed(6)} ${toSymbol}`);
+      Alert.alert("Swap Complete", `${numAmount} ${fromSymbol} → ${toAmount.toFixed(6)} ${toSymbol}`);
       setAmount("");
     }
   };
@@ -70,29 +64,39 @@ export default function SwapScreen() {
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
   };
 
+  const pctSuffix = numAmount > 0 ? ` (${fromBalance ? ((numAmount / fromBalance.balance) * 100).toFixed(0) : 0}%)` : "";
+
   return (
     <View style={[styles.screen, { backgroundColor: colors.background }]}>
       <View style={[styles.header, { paddingTop: topPad }]}>
         <Text style={[styles.title, { color: colors.foreground }]}>Swap</Text>
-        <TouchableOpacity style={[styles.settingsBtn, { backgroundColor: colors.secondary }]}>
-          <Feather name="settings" size={16} color={colors.mutedForeground} />
-        </TouchableOpacity>
+        <View style={styles.headerRight}>
+          <View style={[styles.feeBadge, { backgroundColor: colors.secondary }]}>
+            <Feather name="zap" size={11} color={colors.primary} />
+            <Text style={[styles.feeText, { color: colors.primary }]}>0.1% fee</Text>
+          </View>
+          <TouchableOpacity style={[styles.iconBtn, { backgroundColor: colors.secondary }]}>
+            <Feather name="settings" size={16} color={colors.mutedForeground} />
+          </TouchableOpacity>
+        </View>
       </View>
 
-      <ScrollView contentContainerStyle={{ padding: 16, gap: 12, paddingBottom: 100 }} showsVerticalScrollIndicator={false}>
+      <ScrollView contentContainerStyle={{ padding: 16, gap: 8, paddingBottom: 100 }} showsVerticalScrollIndicator={false}>
+        {/* From card */}
         <View style={[styles.swapCard, { backgroundColor: colors.card }]}>
           <Text style={[styles.cardLabel, { color: colors.mutedForeground }]}>You Pay</Text>
-          <View style={styles.tokenRow}>
-            <TouchableOpacity style={[styles.tokenSelector, { backgroundColor: colors.secondary }]} onPress={() => setShowFromPicker(true)}>
-              <View style={[styles.tokenIcon, { backgroundColor: colors.card }]}>
-                <Text style={[styles.tokenIconText, { color: colors.primary }]}>{fromCoin?.logo ?? fromSymbol[0]}</Text>
-              </View>
-              <Text style={[styles.tokenSymbol, { color: colors.foreground }]}>{fromSymbol}</Text>
-              <Feather name="chevron-down" size={14} color={colors.mutedForeground} />
+          <View style={styles.tokenAmountRow}>
+            <TouchableOpacity
+              style={[styles.tokenPill, { backgroundColor: colors.secondary }]}
+              onPress={() => setShowFromPicker(true)}
+            >
+              {fromCoin && <CoinLogo logo={fromCoin.logo} color={fromCoin.color} size={28} />}
+              <Text style={[styles.tokenSymbolText, { color: colors.foreground }]}>{fromSymbol}</Text>
+              <Feather name="chevron-down" size={13} color={colors.mutedForeground} />
             </TouchableOpacity>
             <TextInput
-              style={[styles.amountInput, { color: colors.foreground }]}
-              placeholder="0.00"
+              style={[styles.bigAmountInput, { color: colors.foreground }]}
+              placeholder="0"
               placeholderTextColor={colors.mutedForeground}
               value={amount}
               onChangeText={setAmount}
@@ -100,51 +104,54 @@ export default function SwapScreen() {
               textAlign="right"
             />
           </View>
-          <View style={styles.balanceRow}>
-            <Text style={[styles.balanceText, { color: colors.mutedForeground }]}>
-              Balance: {fromBalance?.balance.toFixed(6) ?? "0"} {fromSymbol}
+          <View style={styles.balanceFooter}>
+            <Text style={[styles.balanceHint, { color: colors.mutedForeground }]}>
+              Balance: {fromBalance?.balance.toFixed(fromBalance.balance > 10 ? 2 : 6) ?? "0"}
             </Text>
-            <View style={styles.maxRow}>
-              {["25%", "50%", "Max"].map((pct) => (
+            <View style={styles.pctBtns}>
+              {["25%", "50%", "Max"].map((p) => (
                 <TouchableOpacity
-                  key={pct}
-                  style={[styles.pctBtn, { backgroundColor: colors.primary + "22" }]}
+                  key={p}
+                  style={[styles.pctBtn, { backgroundColor: colors.primary + "18" }]}
                   onPress={() => {
                     const bal = fromBalance?.balance ?? 0;
-                    const frac = pct === "Max" ? 1 : parseInt(pct) / 100;
+                    const frac = p === "Max" ? 1 : parseInt(p) / 100;
                     setAmount((bal * frac).toFixed(6));
                   }}
                 >
-                  <Text style={[styles.pctText, { color: colors.primary }]}>{pct}</Text>
+                  <Text style={[styles.pctBtnText, { color: colors.primary }]}>{p}</Text>
                 </TouchableOpacity>
               ))}
             </View>
           </View>
           {numAmount > 0 && (
-            <Text style={[styles.usdHint, { color: colors.mutedForeground }]}>≈ ${usdValue.toFixed(2)}</Text>
+            <Text style={[styles.usdHint, { color: colors.mutedForeground }]}>≈ ${usdValue.toFixed(2)}{pctSuffix}</Text>
           )}
         </View>
 
+        {/* Flip button */}
         <View style={styles.flipRow}>
-          <View style={[styles.divider, { backgroundColor: colors.border }]} />
-          <TouchableOpacity style={[styles.flipBtn, { backgroundColor: colors.primary }]} onPress={handleFlip}>
+          <View style={[styles.flipLine, { backgroundColor: colors.border }]} />
+          <TouchableOpacity style={[styles.flipBtn, { backgroundColor: colors.primary }]} onPress={handleFlip} activeOpacity={0.8}>
             <Feather name="arrow-down" size={18} color={colors.primaryForeground} />
           </TouchableOpacity>
-          <View style={[styles.divider, { backgroundColor: colors.border }]} />
+          <View style={[styles.flipLine, { backgroundColor: colors.border }]} />
         </View>
 
+        {/* To card */}
         <View style={[styles.swapCard, { backgroundColor: colors.card }]}>
           <Text style={[styles.cardLabel, { color: colors.mutedForeground }]}>You Receive</Text>
-          <View style={styles.tokenRow}>
-            <TouchableOpacity style={[styles.tokenSelector, { backgroundColor: colors.secondary }]} onPress={() => setShowToPicker(true)}>
-              <View style={[styles.tokenIcon, { backgroundColor: colors.card }]}>
-                <Text style={[styles.tokenIconText, { color: colors.primary }]}>{toCoin?.logo ?? toSymbol[0]}</Text>
-              </View>
-              <Text style={[styles.tokenSymbol, { color: colors.foreground }]}>{toSymbol}</Text>
-              <Feather name="chevron-down" size={14} color={colors.mutedForeground} />
+          <View style={styles.tokenAmountRow}>
+            <TouchableOpacity
+              style={[styles.tokenPill, { backgroundColor: colors.secondary }]}
+              onPress={() => setShowToPicker(true)}
+            >
+              {toCoin && <CoinLogo logo={toCoin.logo} color={toCoin.color} size={28} />}
+              <Text style={[styles.tokenSymbolText, { color: colors.foreground }]}>{toSymbol}</Text>
+              <Feather name="chevron-down" size={13} color={colors.mutedForeground} />
             </TouchableOpacity>
-            <Text style={[styles.receiveAmount, { color: numAmount > 0 ? colors.foreground : colors.mutedForeground }]}>
-              {numAmount > 0 ? toAmount.toFixed(6) : "0.00"}
+            <Text style={[styles.bigReceiveText, { color: numAmount > 0 ? colors.foreground : colors.mutedForeground }]}>
+              {numAmount > 0 ? toAmount.toFixed(toAmount > 1 ? 4 : 6) : "0"}
             </Text>
           </View>
           {numAmount > 0 && (
@@ -152,49 +159,55 @@ export default function SwapScreen() {
           )}
         </View>
 
+        {/* Rate badge */}
         {numAmount > 0 && (
-          <View style={[styles.detailsCard, { backgroundColor: colors.card }]}>
-            <View style={styles.detailRow}>
-              <Text style={[styles.detailLabel, { color: colors.mutedForeground }]}>Rate</Text>
-              <Text style={[styles.detailValue, { color: colors.foreground }]}>1 {fromSymbol} = {rate.toFixed(6)} {toSymbol}</Text>
-            </View>
-            <View style={styles.detailRow}>
-              <Text style={[styles.detailLabel, { color: colors.mutedForeground }]}>Slippage Tolerance</Text>
-              <View style={styles.slippageRow}>
+          <View style={[styles.rateBadge, { backgroundColor: colors.secondary }]}>
+            <Feather name="refresh-cw" size={12} color={colors.mutedForeground} />
+            <Text style={[styles.rateText, { color: colors.foreground }]}>
+              1 {fromSymbol} = {rate.toFixed(fromSymbol === "USDT" || fromSymbol === "USDC" ? 6 : 4)} {toSymbol}
+            </Text>
+          </View>
+        )}
+
+        {/* Details card */}
+        {numAmount > 0 && (
+          <View style={[styles.detailCard, { backgroundColor: colors.card }]}>
+            <View style={styles.slippageRow}>
+              <Text style={[styles.detailLabel, { color: colors.mutedForeground }]}>Slippage</Text>
+              <View style={styles.slippageChips}>
                 {["0.1", "0.5", "1.0"].map((s) => (
                   <TouchableOpacity
                     key={s}
                     onPress={() => setSlippage(s)}
                     style={[styles.slippageChip, { backgroundColor: slippage === s ? colors.primary : colors.secondary }]}
                   >
-                    <Text style={[styles.slippageText, { color: slippage === s ? colors.primaryForeground : colors.mutedForeground }]}>{s}%</Text>
+                    <Text style={[styles.slippageChipText, { color: slippage === s ? colors.primaryForeground : colors.mutedForeground }]}>{s}%</Text>
                   </TouchableOpacity>
                 ))}
               </View>
             </View>
-            <View style={styles.detailRow}>
-              <Text style={[styles.detailLabel, { color: colors.mutedForeground }]}>Min. Received</Text>
-              <Text style={[styles.detailValue, { color: colors.foreground }]}>{minReceived.toFixed(6)} {toSymbol}</Text>
-            </View>
-            <View style={styles.detailRow}>
-              <Text style={[styles.detailLabel, { color: colors.mutedForeground }]}>Fee (0.1%)</Text>
-              <Text style={[styles.detailValue, { color: colors.foreground }]}>${fee.toFixed(4)}</Text>
-            </View>
-            <View style={styles.detailRow}>
-              <Text style={[styles.detailLabel, { color: colors.mutedForeground }]}>Price Impact</Text>
-              <Text style={[styles.detailValue, { color: colors.success }]}>{"<0.01%"}</Text>
-            </View>
+            {[
+              { label: "Min. Received", value: `${minReceived.toFixed(6)} ${toSymbol}` },
+              { label: "Trading Fee", value: `$${fee.toFixed(4)}` },
+              { label: "Price Impact", value: "<0.01%", valueColor: colors.success },
+              { label: "Route", value: `${fromSymbol} → USDT → ${toSymbol}` },
+            ].map((d) => (
+              <View key={d.label} style={[styles.detailRow, { borderTopColor: colors.border }]}>
+                <Text style={[styles.detailLabel, { color: colors.mutedForeground }]}>{d.label}</Text>
+                <Text style={[styles.detailValue, { color: (d as any).valueColor ?? colors.foreground }]}>{d.value}</Text>
+              </View>
+            ))}
           </View>
         )}
 
         <TouchableOpacity
-          style={[styles.swapBtn, { backgroundColor: colors.primary, opacity: numAmount > 0 ? 1 : 0.5 }]}
+          style={[styles.swapBtn, { backgroundColor: numAmount > 0 ? colors.primary : colors.secondary }]}
           onPress={handleSwap}
           disabled={numAmount <= 0}
           activeOpacity={0.85}
         >
-          <Text style={[styles.swapBtnText, { color: colors.primaryForeground }]}>
-            {numAmount > 0 ? `Swap ${fromSymbol} → ${toSymbol}` : "Enter Amount"}
+          <Text style={[styles.swapBtnText, { color: numAmount > 0 ? colors.primaryForeground : colors.mutedForeground }]}>
+            {numAmount > 0 ? `Swap ${fromSymbol} for ${toSymbol}` : "Enter an amount"}
           </Text>
         </TouchableOpacity>
       </ScrollView>
@@ -204,14 +217,14 @@ export default function SwapScreen() {
         onClose={() => setShowFromPicker(false)}
         onSelect={(s) => { setFromSymbol(s); setShowFromPicker(false); setAmount(""); }}
         exclude={toSymbol}
-        title="Select Token to Pay"
+        title="Pay with"
       />
       <CoinPickerModal
         visible={showToPicker}
         onClose={() => setShowToPicker(false)}
         onSelect={(s) => { setToSymbol(s); setShowToPicker(false); }}
         exclude={fromSymbol}
-        title="Select Token to Receive"
+        title="Receive"
       />
     </View>
   );
@@ -220,9 +233,13 @@ export default function SwapScreen() {
 function CoinPickerModal({ visible, onClose, onSelect, exclude, title }: { visible: boolean; onClose: () => void; onSelect: (s: string) => void; exclude: string; title: string }) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
+  const [search, setSearch] = useState("");
+
+  const filtered = SWAPPABLE.filter((s) => s !== exclude && s.toLowerCase().includes(search.toLowerCase()));
+
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
-      <View style={[styles.pickerContainer, { backgroundColor: colors.background, paddingBottom: insets.bottom + 16 }]}>
+      <View style={[styles.pickerWrapper, { backgroundColor: colors.background, paddingBottom: insets.bottom + 16 }]}>
         <View style={[styles.pickerHeader, { borderBottomColor: colors.border }]}>
           <TouchableOpacity onPress={onClose}>
             <Feather name="x" size={22} color={colors.foreground} />
@@ -230,20 +247,36 @@ function CoinPickerModal({ visible, onClose, onSelect, exclude, title }: { visib
           <Text style={[styles.pickerTitle, { color: colors.foreground }]}>{title}</Text>
           <View style={{ width: 22 }} />
         </View>
+        <View style={[styles.pickerSearch, { backgroundColor: colors.secondary }]}>
+          <Feather name="search" size={14} color={colors.mutedForeground} />
+          <TextInput
+            style={[styles.pickerSearchInput, { color: colors.foreground }]}
+            placeholder="Search..."
+            placeholderTextColor={colors.mutedForeground}
+            value={search}
+            onChangeText={setSearch}
+            autoFocus
+          />
+        </View>
         <ScrollView>
-          {SWAPPABLE.filter((s) => s !== exclude).map((sym) => {
+          {filtered.map((sym) => {
             const coin = MARKET_DATA.find((c) => c.symbol === sym);
             const price = COIN_PRICES[sym] ?? 1;
             return (
-              <TouchableOpacity key={sym} style={[styles.pickerRow, { borderBottomColor: colors.border }]} onPress={() => onSelect(sym)} activeOpacity={0.7}>
-                <View style={[styles.pickerLogo, { backgroundColor: colors.secondary }]}>
-                  <Text style={[styles.pickerLogoText, { color: colors.primary }]}>{coin?.logo ?? sym[0]}</Text>
-                </View>
+              <TouchableOpacity key={sym} style={[styles.pickerItem, { borderBottomColor: colors.border }]} onPress={() => { onSelect(sym); setSearch(""); }} activeOpacity={0.7}>
+                {coin ? <CoinLogo logo={coin.logo} color={coin.color} size={42} /> : <View style={{ width: 42 }} />}
                 <View style={{ flex: 1 }}>
-                  <Text style={[styles.pickerSymbol, { color: colors.foreground }]}>{sym}</Text>
-                  <Text style={[styles.pickerName, { color: colors.mutedForeground }]}>{coin?.name ?? sym}</Text>
+                  <Text style={[styles.pickerItemSymbol, { color: colors.foreground }]}>{sym}</Text>
+                  <Text style={[styles.pickerItemName, { color: colors.mutedForeground }]}>{coin?.name ?? sym}</Text>
                 </View>
-                <Text style={[styles.pickerPrice, { color: colors.foreground }]}>${formatPrice(price)}</Text>
+                <View style={{ alignItems: "flex-end" }}>
+                  <Text style={[styles.pickerItemPrice, { color: colors.foreground }]}>${formatPrice(price)}</Text>
+                  {coin && (
+                    <Text style={[styles.pickerItemChange, { color: coin.change24h >= 0 ? colors.success : colors.destructive }]}>
+                      {coin.change24h >= 0 ? "+" : ""}{coin.change24h.toFixed(2)}%
+                    </Text>
+                  )}
+                </View>
               </TouchableOpacity>
             );
           })}
@@ -256,42 +289,47 @@ function CoinPickerModal({ visible, onClose, onSelect, exclude, title }: { visib
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 20, paddingBottom: 12 },
-  title: { fontSize: 26, fontFamily: "Inter_700Bold" },
-  settingsBtn: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center" },
-  swapCard: { padding: 16, borderRadius: 16, gap: 12 },
-  cardLabel: { fontSize: 12, fontFamily: "Inter_500Medium" },
-  tokenRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  tokenSelector: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 20 },
-  tokenIcon: { width: 28, height: 28, borderRadius: 14, alignItems: "center", justifyContent: "center" },
-  tokenIconText: { fontSize: 14, fontFamily: "Inter_700Bold" },
-  tokenSymbol: { fontSize: 15, fontFamily: "Inter_700Bold" },
-  amountInput: { flex: 1, fontSize: 26, fontFamily: "Inter_700Bold", marginLeft: 10 },
-  receiveAmount: { flex: 1, fontSize: 26, fontFamily: "Inter_700Bold", textAlign: "right" },
-  balanceRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
-  balanceText: { fontSize: 12, fontFamily: "Inter_400Regular" },
-  maxRow: { flexDirection: "row", gap: 6 },
-  pctBtn: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 4 },
-  pctText: { fontSize: 11, fontFamily: "Inter_600SemiBold" },
+  title: { fontSize: 24, fontFamily: "Inter_700Bold" },
+  headerRight: { flexDirection: "row", alignItems: "center", gap: 8 },
+  feeBadge: { flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 20 },
+  feeText: { fontSize: 11, fontFamily: "Inter_600SemiBold" },
+  iconBtn: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center" },
+  swapCard: { padding: 18, borderRadius: 18, gap: 12 },
+  cardLabel: { fontSize: 12, fontFamily: "Inter_600SemiBold", letterSpacing: 0.4 },
+  tokenAmountRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  tokenPill: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 24 },
+  tokenSymbolText: { fontSize: 16, fontFamily: "Inter_700Bold" },
+  bigAmountInput: { flex: 1, fontSize: 28, fontFamily: "Inter_700Bold", marginLeft: 8 },
+  bigReceiveText: { flex: 1, fontSize: 28, fontFamily: "Inter_700Bold", textAlign: "right" },
+  balanceFooter: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  balanceHint: { fontSize: 12, fontFamily: "Inter_400Regular" },
+  pctBtns: { flexDirection: "row", gap: 6 },
+  pctBtn: { paddingHorizontal: 9, paddingVertical: 4, borderRadius: 6 },
+  pctBtnText: { fontSize: 11, fontFamily: "Inter_700Bold" },
   usdHint: { fontSize: 12, fontFamily: "Inter_400Regular" },
-  flipRow: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 8 },
-  divider: { flex: 1, height: 1 },
-  flipBtn: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center" },
-  detailsCard: { padding: 16, borderRadius: 16, gap: 12 },
-  detailRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
-  detailLabel: { fontSize: 13, fontFamily: "Inter_400Regular" },
-  detailValue: { fontSize: 13, fontFamily: "Inter_500Medium" },
-  slippageRow: { flexDirection: "row", gap: 6 },
-  slippageChip: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 6 },
-  slippageText: { fontSize: 12, fontFamily: "Inter_600SemiBold" },
-  swapBtn: { padding: 16, borderRadius: 14, alignItems: "center" },
+  flipRow: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 6 },
+  flipLine: { flex: 1, height: 1 },
+  flipBtn: { width: 42, height: 42, borderRadius: 21, alignItems: "center", justifyContent: "center" },
+  rateBadge: { flexDirection: "row", alignItems: "center", gap: 8, alignSelf: "center", paddingHorizontal: 14, paddingVertical: 7, borderRadius: 20 },
+  rateText: { fontSize: 12, fontFamily: "Inter_600SemiBold" },
+  detailCard: { borderRadius: 16, overflow: "hidden" },
+  slippageRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", padding: 14 },
+  slippageChips: { flexDirection: "row", gap: 6 },
+  slippageChip: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8 },
+  slippageChipText: { fontSize: 12, fontFamily: "Inter_600SemiBold" },
+  detailRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingHorizontal: 14, paddingVertical: 10, borderTopWidth: StyleSheet.hairlineWidth },
+  detailLabel: { fontSize: 12, fontFamily: "Inter_400Regular" },
+  detailValue: { fontSize: 12, fontFamily: "Inter_500Medium" },
+  swapBtn: { padding: 17, borderRadius: 16, alignItems: "center" },
   swapBtnText: { fontSize: 16, fontFamily: "Inter_700Bold" },
-  pickerContainer: { flex: 1 },
+  pickerWrapper: { flex: 1 },
   pickerHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", padding: 16, borderBottomWidth: StyleSheet.hairlineWidth },
-  pickerTitle: { fontSize: 16, fontFamily: "Inter_600SemiBold" },
-  pickerRow: { flexDirection: "row", alignItems: "center", gap: 12, padding: 16, borderBottomWidth: StyleSheet.hairlineWidth },
-  pickerLogo: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center" },
-  pickerLogoText: { fontSize: 16, fontFamily: "Inter_700Bold" },
-  pickerSymbol: { fontSize: 15, fontFamily: "Inter_600SemiBold" },
-  pickerName: { fontSize: 12, fontFamily: "Inter_400Regular" },
-  pickerPrice: { fontSize: 14, fontFamily: "Inter_500Medium" },
+  pickerTitle: { fontSize: 16, fontFamily: "Inter_700Bold" },
+  pickerSearch: { flexDirection: "row", alignItems: "center", gap: 8, margin: 16, padding: 11, borderRadius: 12 },
+  pickerSearchInput: { flex: 1, fontSize: 14, fontFamily: "Inter_400Regular" },
+  pickerItem: { flexDirection: "row", alignItems: "center", gap: 14, paddingHorizontal: 16, paddingVertical: 14, borderBottomWidth: StyleSheet.hairlineWidth },
+  pickerItemSymbol: { fontSize: 15, fontFamily: "Inter_700Bold" },
+  pickerItemName: { fontSize: 12, fontFamily: "Inter_400Regular" },
+  pickerItemPrice: { fontSize: 14, fontFamily: "Inter_600SemiBold" },
+  pickerItemChange: { fontSize: 11, fontFamily: "Inter_500Medium" },
 });

@@ -8,78 +8,59 @@ import {
   ScrollView,
   StyleSheet,
   Text,
-  TextInput,
   TouchableOpacity,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme } from "@/context/ThemeContext";
 import { useWallet, COIN_PRICES } from "@/context/WalletContext";
-import { SEED_PHRASE, formatPrice } from "@/data/marketData";
-import PortfolioHeader from "@/components/PortfolioHeader";
+import CoinLogo from "@/components/CoinLogo";
+import CreateDexWallet from "@/components/CreateDexWallet";
 
 type WalletTab = "CEX" | "DEX";
 
 export default function WalletScreen() {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
-  const { cexBalances, dexBalances, transactions, totalCexUsd, totalDexUsd, dexAddress, seedRevealed, revealSeed, depositToDex } = useWallet();
+  const {
+    cexBalances, dexBalances, transactions, totalCexUsd, totalDexUsd,
+    dexCreated, dexAddress, dexSeedPhrase, depositToDex,
+  } = useWallet();
   const topPad = Platform.OS === "web" ? 67 : insets.top;
   const [activeTab, setActiveTab] = useState<WalletTab>("CEX");
   const [showSeed, setShowSeed] = useState(false);
-  const [showDepositModal, setShowDepositModal] = useState(false);
-  const [depositSymbol, setDepositSymbol] = useState("ETH");
-  const [depositAmount, setDepositAmount] = useState("");
+  const [showTransfer, setShowTransfer] = useState(false);
+  const [transferSymbol, setTransferSymbol] = useState("ETH");
+  const [hideBalance, setHideBalance] = useState(false);
 
   const balances = activeTab === "CEX" ? cexBalances : dexBalances;
   const totalUsd = activeTab === "CEX" ? totalCexUsd : totalDexUsd;
+  const change24h = 2.4;
+  const changeUsd = (totalUsd * change24h) / 100;
 
-  const handleRevealSeed = () => {
-    Alert.alert(
-      "Security Warning",
-      "Never share your seed phrase with anyone. Anyone with your seed phrase has full access to your wallet.",
-      [
-        { text: "Cancel", style: "cancel" },
-        {
-          text: "I Understand, Reveal",
-          style: "destructive",
-          onPress: () => {
-            revealSeed();
-            setShowSeed(true);
-            Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
-          },
-        },
-      ]
-    );
-  };
-
-  const handleDeposit = () => {
-    const amount = parseFloat(depositAmount);
-    if (!amount || amount <= 0) {
-      Alert.alert("Invalid Amount");
+  const handleTransfer = (symbol: string, amount: number) => {
+    const bal = cexBalances.find((c) => c.symbol === symbol);
+    if (!bal || bal.balance < amount) {
+      Alert.alert("Insufficient Balance", `Not enough ${symbol} in exchange wallet.`);
       return;
     }
-    const cexBal = cexBalances.find((c) => c.symbol === depositSymbol);
-    if (!cexBal || cexBal.balance < amount) {
-      Alert.alert("Insufficient Balance", `Not enough ${depositSymbol} in CEX wallet.`);
-      return;
-    }
-    depositToDex(depositSymbol, amount);
+    depositToDex(symbol, amount);
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    Alert.alert("Success", `Moved ${amount} ${depositSymbol} to DEX wallet`);
-    setDepositAmount("");
-    setShowDepositModal(false);
+    Alert.alert("Transfer Complete", `${amount} ${symbol} moved to DeFi wallet.`);
   };
 
   return (
     <View style={[styles.screen, { backgroundColor: colors.background }]}>
-      <View style={[styles.header, { paddingTop: topPad }]}>
-        <Text style={[styles.title, { color: colors.foreground }]}>Wallet</Text>
-        <View style={styles.headerActions}>
-          <TouchableOpacity style={[styles.headerBtn, { backgroundColor: colors.secondary }]}>
-            <Feather name="qr-code" size={16} color={colors.mutedForeground} />
+      <View style={[styles.topNav, { paddingTop: topPad, borderBottomColor: colors.border }]}>
+        <Text style={[styles.navTitle, { color: colors.foreground }]}>Wallet</Text>
+        <View style={styles.navActions}>
+          <TouchableOpacity style={[styles.navBtn, { backgroundColor: colors.secondary }]}>
+            <Feather name="download" size={16} color={colors.mutedForeground} />
           </TouchableOpacity>
-          <TouchableOpacity style={[styles.headerBtn, { backgroundColor: colors.secondary }]}>
+          <TouchableOpacity style={[styles.navBtn, { backgroundColor: colors.secondary }]}>
+            <Feather name="upload" size={16} color={colors.mutedForeground} />
+          </TouchableOpacity>
+          <TouchableOpacity style={[styles.navBtn, { backgroundColor: colors.secondary }]}>
             <Feather name="clock" size={16} color={colors.mutedForeground} />
           </TouchableOpacity>
         </View>
@@ -92,216 +73,282 @@ export default function WalletScreen() {
             onPress={() => setActiveTab(tab)}
             style={[styles.tabBtn, { borderBottomColor: activeTab === tab ? colors.primary : "transparent" }]}
           >
-            <Text style={[styles.tabText, { color: activeTab === tab ? colors.primary : colors.mutedForeground }]}>
-              {tab === "CEX" ? "Centralized" : "Decentralized"}
-            </Text>
+            <View style={styles.tabInner}>
+              <Feather
+                name={tab === "CEX" ? "server" : "shield"}
+                size={14}
+                color={activeTab === tab ? colors.primary : colors.mutedForeground}
+              />
+              <Text style={[styles.tabText, { color: activeTab === tab ? colors.primary : colors.mutedForeground }]}>
+                {tab === "CEX" ? "Exchange Wallet" : "DeFi Wallet"}
+              </Text>
+            </View>
           </TouchableOpacity>
         ))}
       </View>
 
-      <ScrollView contentContainerStyle={{ paddingBottom: 100 }} showsVerticalScrollIndicator={false}>
-        <View style={[styles.balanceSection, { backgroundColor: colors.card, margin: 16, borderRadius: 16 }]}>
-          <PortfolioHeader totalUsd={totalUsd} title={activeTab === "CEX" ? "Exchange Balance" : "Wallet Balance"} />
-          {activeTab === "CEX" ? (
-            <View style={styles.actionRow}>
-              <ActionBtn icon="arrow-down-circle" label="Deposit" color={colors.success} onPress={() => {}} />
-              <ActionBtn icon="arrow-up-circle" label="Withdraw" color={colors.destructive} onPress={() => {}} />
-              <ActionBtn icon="send" label="Transfer" color={colors.primary} onPress={() => setShowDepositModal(true)} />
-              <ActionBtn icon="bar-chart-2" label="History" color={colors.mutedForeground} onPress={() => {}} />
-            </View>
-          ) : (
-            <View style={{ paddingHorizontal: 16, paddingBottom: 16, gap: 10 }}>
-              <View style={[styles.addressBox, { backgroundColor: colors.secondary }]}>
-                <Text style={[styles.addressLabel, { color: colors.mutedForeground }]}>Wallet Address</Text>
-                <Text style={[styles.addressText, { color: colors.foreground }]} numberOfLines={1}>{dexAddress}</Text>
-                <TouchableOpacity onPress={() => Haptics.selectionAsync()}>
-                  <Feather name="copy" size={14} color={colors.primary} />
-                </TouchableOpacity>
+      {activeTab === "DEX" && !dexCreated ? (
+        <ScrollView showsVerticalScrollIndicator={false}>
+          <CreateDexWallet />
+        </ScrollView>
+      ) : (
+        <ScrollView contentContainerStyle={{ paddingBottom: 100 }} showsVerticalScrollIndicator={false}>
+          {/* Balance Card */}
+          <View style={[styles.balanceCard, { backgroundColor: activeTab === "CEX" ? colors.card : colors.secondary, margin: 16, borderRadius: 20 }]}>
+            <View style={styles.balanceCardTop}>
+              <View>
+                <Text style={[styles.balanceLabel, { color: colors.mutedForeground }]}>
+                  {activeTab === "CEX" ? "Exchange Balance" : "DeFi Wallet Balance"}
+                </Text>
+                <View style={styles.balanceRow}>
+                  <Text style={[styles.balanceValue, { color: colors.foreground }]}>
+                    {hideBalance ? "••••••" : `$${totalUsd.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+                  </Text>
+                  <TouchableOpacity onPress={() => setHideBalance(!hideBalance)} style={{ marginLeft: 8 }}>
+                    <Feather name={hideBalance ? "eye-off" : "eye"} size={16} color={colors.mutedForeground} />
+                  </TouchableOpacity>
+                </View>
+                {!hideBalance && (
+                  <View style={styles.changeRow}>
+                    <Feather name="trending-up" size={12} color={colors.success} />
+                    <Text style={[styles.changeText, { color: colors.success }]}>+{change24h}%</Text>
+                    <Text style={[styles.changeUsd, { color: colors.mutedForeground }]}>+${changeUsd.toFixed(2)} today</Text>
+                  </View>
+                )}
               </View>
-              <View style={styles.dexActions}>
-                <TouchableOpacity style={[styles.dexActionBtn, { backgroundColor: colors.success + "22", borderColor: colors.success + "44" }]} onPress={() => setShowDepositModal(true)}>
-                  <Feather name="arrow-down" size={16} color={colors.success} />
-                  <Text style={[styles.dexActionText, { color: colors.success }]}>Move from CEX</Text>
-                </TouchableOpacity>
-                {!seedRevealed ? (
-                  <TouchableOpacity style={[styles.dexActionBtn, { backgroundColor: colors.destructive + "22", borderColor: colors.destructive + "44" }]} onPress={handleRevealSeed}>
-                    <Feather name="key" size={16} color={colors.destructive} />
-                    <Text style={[styles.dexActionText, { color: colors.destructive }]}>Backup Seed</Text>
+              {activeTab === "CEX" ? (
+                <View style={[styles.walletTypeBadge, { backgroundColor: colors.primary + "20" }]}>
+                  <Feather name="server" size={14} color={colors.primary} />
+                  <Text style={[styles.walletTypeText, { color: colors.primary }]}>Custodial</Text>
+                </View>
+              ) : (
+                <View style={[styles.walletTypeBadge, { backgroundColor: colors.success + "20" }]}>
+                  <Feather name="shield" size={14} color={colors.success} />
+                  <Text style={[styles.walletTypeText, { color: colors.success }]}>Self-Custody</Text>
+                </View>
+              )}
+            </View>
+
+            {activeTab === "CEX" ? (
+              <View style={styles.actionRow}>
+                <ActionButton icon="arrow-down-circle" label="Deposit" color={colors.success} onPress={() => {}} />
+                <ActionButton icon="arrow-up-circle" label="Withdraw" color={colors.primary} onPress={() => {}} />
+                <ActionButton icon="send" label="Transfer" color={colors.foreground} onPress={() => setShowTransfer(true)} />
+                <ActionButton icon="repeat" label="Convert" color={colors.mutedForeground} onPress={() => {}} />
+              </View>
+            ) : (
+              <View style={{ gap: 10 }}>
+                <View style={[styles.addressRow, { backgroundColor: colors.background + "80" }]}>
+                  <Feather name="link" size={13} color={colors.mutedForeground} />
+                  <Text style={[styles.addressText, { color: colors.foreground }]} numberOfLines={1}>{dexAddress}</Text>
+                  <TouchableOpacity onPress={() => Haptics.selectionAsync()}>
+                    <Feather name="copy" size={13} color={colors.primary} />
                   </TouchableOpacity>
-                ) : (
-                  <TouchableOpacity style={[styles.dexActionBtn, { backgroundColor: colors.secondary, borderColor: colors.border }]} onPress={() => setShowSeed(true)}>
-                    <Feather name="eye" size={16} color={colors.mutedForeground} />
-                    <Text style={[styles.dexActionText, { color: colors.mutedForeground }]}>View Seed</Text>
+                </View>
+                <View style={styles.dexBtnRow}>
+                  <TouchableOpacity style={[styles.dexBtn, { backgroundColor: colors.primary }]} onPress={() => setShowTransfer(true)} activeOpacity={0.85}>
+                    <Feather name="arrow-down" size={14} color={colors.primaryForeground} />
+                    <Text style={[styles.dexBtnText, { color: colors.primaryForeground }]}>Move from Exchange</Text>
                   </TouchableOpacity>
+                  <TouchableOpacity style={[styles.dexBtn, { backgroundColor: colors.secondary, borderWidth: 1, borderColor: colors.border }]} onPress={() => setShowSeed(true)} activeOpacity={0.85}>
+                    <Feather name="key" size={14} color={colors.mutedForeground} />
+                    <Text style={[styles.dexBtnText, { color: colors.mutedForeground }]}>Backup Seed</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            )}
+          </View>
+
+          {/* Asset Allocation mini chart */}
+          {balances.length > 0 && (
+            <View style={{ paddingHorizontal: 16, marginBottom: 4 }}>
+              <View style={styles.allocationBar}>
+                {balances.slice(0, 6).map((coin, i) => {
+                  const pct = totalUsd > 0 ? (coin.usdValue / totalUsd) * 100 : 0;
+                  return (
+                    <View
+                      key={coin.symbol}
+                      style={[styles.allocationSegment, {
+                        width: `${pct}%` as any,
+                        backgroundColor: coin.color,
+                        borderRadius: i === 0 ? 3 : i === Math.min(5, balances.length - 1) ? 3 : 0,
+                      }]}
+                    />
+                  );
+                })}
+              </View>
+              <View style={styles.allocationLegend}>
+                {balances.slice(0, 4).map((coin) => (
+                  <View key={coin.symbol} style={styles.legendItem}>
+                    <View style={[styles.legendDot, { backgroundColor: coin.color }]} />
+                    <Text style={[styles.legendText, { color: colors.mutedForeground }]}>{coin.symbol}</Text>
+                  </View>
+                ))}
+                {balances.length > 4 && (
+                  <Text style={[styles.legendText, { color: colors.mutedForeground }]}>+{balances.length - 4} more</Text>
                 )}
               </View>
             </View>
           )}
-        </View>
 
-        <Text style={[styles.sectionTitle, { color: colors.mutedForeground, paddingHorizontal: 20, marginBottom: 8 }]}>
-          {activeTab === "CEX" ? "YOUR ASSETS" : "DEX ASSETS"}
-        </Text>
-
-        {balances.length === 0 ? (
-          <View style={styles.emptyState}>
-            <Feather name="inbox" size={40} color={colors.mutedForeground} />
-            <Text style={[styles.emptyTitle, { color: colors.foreground }]}>No assets yet</Text>
-            <Text style={[styles.emptyText, { color: colors.mutedForeground }]}>
-              {activeTab === "DEX" ? "Move assets from your CEX wallet to get started." : "Buy crypto to get started."}
+          <View style={styles.sectionHeader}>
+            <Text style={[styles.sectionTitle, { color: colors.mutedForeground }]}>
+              {activeTab === "CEX" ? "ASSETS" : "TOKENS"} · {balances.length}
             </Text>
+            <TouchableOpacity>
+              <Text style={[styles.sectionAction, { color: colors.primary }]}>Manage</Text>
+            </TouchableOpacity>
           </View>
-        ) : (
-          balances.map((coin) => {
-            const pct = totalUsd > 0 ? (coin.usdValue / totalUsd) * 100 : 0;
-            const isPos = coin.change24h >= 0;
-            return (
-              <View key={coin.symbol} style={[styles.assetRow, { borderBottomColor: colors.border }]}>
-                <View style={[styles.assetLogo, { backgroundColor: colors.secondary }]}>
-                  <Text style={[styles.assetLogoText, { color: colors.primary }]}>{coin.logo}</Text>
-                </View>
-                <View style={{ flex: 1, gap: 2 }}>
-                  <View style={styles.assetTop}>
-                    <Text style={[styles.assetSymbol, { color: colors.foreground }]}>{coin.symbol}</Text>
-                    <Text style={[styles.assetUsd, { color: colors.foreground }]}>${coin.usdValue.toFixed(2)}</Text>
+
+          {balances.length === 0 ? (
+            <View style={styles.emptyState}>
+              <Feather name={activeTab === "DEX" ? "database" : "inbox"} size={44} color={colors.border} />
+              <Text style={[styles.emptyTitle, { color: colors.foreground }]}>No tokens yet</Text>
+              <Text style={[styles.emptyText, { color: colors.mutedForeground }]}>
+                {activeTab === "DEX"
+                  ? "Move assets from your exchange wallet to get started."
+                  : "Buy or deposit crypto to get started."}
+              </Text>
+            </View>
+          ) : (
+            <View style={[styles.assetList, { backgroundColor: colors.card, marginHorizontal: 16, borderRadius: 16 }]}>
+              {balances.map((coin, index) => {
+                const pct = totalUsd > 0 ? (coin.usdValue / totalUsd) * 100 : 0;
+                const isPos = coin.change24h >= 0;
+                return (
+                  <View
+                    key={coin.symbol}
+                    style={[
+                      styles.assetItem,
+                      { borderBottomColor: colors.border },
+                      index < balances.length - 1 && styles.assetBorder,
+                    ]}
+                  >
+                    <CoinLogo logo={coin.logo} color={coin.color} size={44} />
+                    <View style={{ flex: 1, gap: 3 }}>
+                      <View style={styles.assetTopRow}>
+                        <Text style={[styles.assetSymbol, { color: colors.foreground }]}>{coin.symbol}</Text>
+                        <Text style={[styles.assetUsd, { color: colors.foreground }]}>
+                          {hideBalance ? "••••" : `$${coin.usdValue.toFixed(2)}`}
+                        </Text>
+                      </View>
+                      <View style={styles.assetBottomRow}>
+                        <Text style={[styles.assetBalance, { color: colors.mutedForeground }]}>
+                          {hideBalance ? "•••" : coin.balance.toFixed(coin.balance > 100 ? 2 : 6)}
+                        </Text>
+                        <View style={styles.assetRight}>
+                          <Text style={[styles.assetPct, { color: colors.mutedForeground }]}>{pct.toFixed(1)}%</Text>
+                          <View style={[styles.changePill, { backgroundColor: isPos ? colors.success + "18" : colors.destructive + "18" }]}>
+                            <Text style={[styles.changeVal, { color: isPos ? colors.success : colors.destructive }]}>
+                              {isPos ? "+" : ""}{coin.change24h.toFixed(2)}%
+                            </Text>
+                          </View>
+                        </View>
+                      </View>
+                    </View>
                   </View>
-                  <View style={styles.assetBottom}>
-                    <Text style={[styles.assetBalance, { color: colors.mutedForeground }]}>{coin.balance.toFixed(6)} · {pct.toFixed(1)}%</Text>
-                    <Text style={[styles.assetChange, { color: isPos ? colors.success : colors.destructive }]}>
-                      {isPos ? "+" : ""}{coin.change24h.toFixed(2)}%
-                    </Text>
-                  </View>
-                  <View style={[styles.pctBar, { backgroundColor: colors.secondary }]}>
-                    <View style={[styles.pctFill, { width: `${pct}%` as any, backgroundColor: colors.primary }]} />
-                  </View>
-                </View>
+                );
+              })}
+            </View>
+          )}
+
+          {transactions.length > 0 && (
+            <>
+              <View style={[styles.sectionHeader, { marginTop: 16 }]}>
+                <Text style={[styles.sectionTitle, { color: colors.mutedForeground }]}>RECENT ACTIVITY</Text>
+                <TouchableOpacity>
+                  <Text style={[styles.sectionAction, { color: colors.primary }]}>View All</Text>
+                </TouchableOpacity>
               </View>
-            );
-          })
-        )}
+              <View style={[styles.txList, { backgroundColor: colors.card, marginHorizontal: 16, borderRadius: 16 }]}>
+                {transactions.slice(0, 8).map((tx, index) => {
+                  const typeConfig: Record<string, { icon: string; color: string }> = {
+                    buy: { icon: "arrow-down-left", color: colors.success },
+                    sell: { icon: "arrow-up-right", color: colors.destructive },
+                    swap: { icon: "repeat", color: colors.primary },
+                    stake: { icon: "lock", color: colors.primary },
+                    unstake: { icon: "unlock", color: colors.mutedForeground },
+                    earn: { icon: "percent", color: colors.primary },
+                    deposit: { icon: "arrow-down", color: colors.success },
+                    withdraw: { icon: "arrow-up", color: colors.destructive },
+                  };
+                  const cfg = typeConfig[tx.type] ?? { icon: "activity", color: colors.foreground };
+                  return (
+                    <View
+                      key={tx.id}
+                      style={[styles.txItem, { borderBottomColor: colors.border }, index < transactions.slice(0, 8).length - 1 && styles.txBorder]}
+                    >
+                      <View style={[styles.txIconBox, { backgroundColor: cfg.color + "18" }]}>
+                        <Feather name={cfg.icon as any} size={16} color={cfg.color} />
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <Text style={[styles.txType, { color: colors.foreground }]}>
+                          {tx.type.charAt(0).toUpperCase() + tx.type.slice(1)} {tx.symbol}
+                        </Text>
+                        <Text style={[styles.txDate, { color: colors.mutedForeground }]}>
+                          {new Date(tx.timestamp).toLocaleDateString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}
+                        </Text>
+                      </View>
+                      <View style={{ alignItems: "flex-end" }}>
+                        <Text style={[styles.txAmount, { color: colors.foreground }]}>{tx.amount.toFixed(4)}</Text>
+                        <Text style={[styles.txUsd, { color: colors.mutedForeground }]}>${tx.usdValue.toFixed(2)}</Text>
+                      </View>
+                    </View>
+                  );
+                })}
+              </View>
+            </>
+          )}
+        </ScrollView>
+      )}
 
-        {transactions.length > 0 && (
-          <>
-            <Text style={[styles.sectionTitle, { color: colors.mutedForeground, paddingHorizontal: 20, marginTop: 16, marginBottom: 8 }]}>RECENT ACTIVITY</Text>
-            {transactions.slice(0, 10).map((tx) => {
-              const typeColors: Record<string, string> = {
-                buy: colors.success,
-                sell: colors.destructive,
-                swap: colors.primary,
-                stake: colors.primary,
-                unstake: colors.mutedForeground,
-                earn: colors.primary,
-                deposit: colors.success,
-                withdraw: colors.destructive,
-              };
-              const typeIcons: Record<string, string> = {
-                buy: "arrow-down-circle",
-                sell: "arrow-up-circle",
-                swap: "refresh-cw",
-                stake: "lock",
-                unstake: "unlock",
-                earn: "percent",
-                deposit: "arrow-down",
-                withdraw: "arrow-up",
-              };
-              const col = typeColors[tx.type] ?? colors.foreground;
-              const icon = typeIcons[tx.type] ?? "activity";
-              return (
-                <View key={tx.id} style={[styles.txRow, { borderBottomColor: colors.border }]}>
-                  <View style={[styles.txIcon, { backgroundColor: col + "22" }]}>
-                    <Feather name={icon as any} size={16} color={col} />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={[styles.txType, { color: colors.foreground }]}>{tx.type.charAt(0).toUpperCase() + tx.type.slice(1)} {tx.symbol}</Text>
-                    <Text style={[styles.txTime, { color: colors.mutedForeground }]}>{new Date(tx.timestamp).toLocaleDateString()}</Text>
-                  </View>
-                  <View style={{ alignItems: "flex-end" }}>
-                    <Text style={[styles.txAmount, { color: colors.foreground }]}>{tx.amount.toFixed(4)}</Text>
-                    <Text style={[styles.txUsd, { color: colors.mutedForeground }]}>${tx.usdValue.toFixed(2)}</Text>
-                  </View>
-                </View>
-              );
-            })}
-          </>
-        )}
-      </ScrollView>
-
+      {/* Seed phrase modal */}
       <Modal visible={showSeed} animationType="fade" transparent onRequestClose={() => setShowSeed(false)}>
-        <View style={styles.modalOverlay}>
+        <View style={styles.overlay}>
           <View style={[styles.seedModal, { backgroundColor: colors.card }]}>
-            <Text style={[styles.seedTitle, { color: colors.foreground }]}>Recovery Phrase</Text>
-            <View style={[styles.warningBox, { backgroundColor: colors.destructive + "15" }]}>
+            <View style={[styles.seedModalHeader, { borderBottomColor: colors.border }]}>
+              <Text style={[styles.seedModalTitle, { color: colors.foreground }]}>Recovery Phrase</Text>
+              <TouchableOpacity onPress={() => setShowSeed(false)}>
+                <Feather name="x" size={20} color={colors.mutedForeground} />
+              </TouchableOpacity>
+            </View>
+            <View style={[styles.seedWarning, { backgroundColor: colors.destructive + "12" }]}>
               <Feather name="alert-triangle" size={14} color={colors.destructive} />
-              <Text style={[styles.warningText, { color: colors.destructive }]}>Never share this with anyone</Text>
+              <Text style={[styles.seedWarningText, { color: colors.destructive }]}>Never share this phrase with anyone — ever.</Text>
             </View>
             <View style={styles.seedGrid}>
-              {SEED_PHRASE.map((word, i) => (
-                <View key={i} style={[styles.seedWord, { backgroundColor: colors.secondary }]}>
+              {dexSeedPhrase.map((word, i) => (
+                <View key={i} style={[styles.seedChip, { backgroundColor: colors.secondary }]}>
                   <Text style={[styles.seedNum, { color: colors.mutedForeground }]}>{i + 1}</Text>
                   <Text style={[styles.seedWordText, { color: colors.foreground }]}>{word}</Text>
                 </View>
               ))}
             </View>
-            <TouchableOpacity style={[styles.closeModalBtn, { backgroundColor: colors.primary }]} onPress={() => setShowSeed(false)}>
-              <Text style={[styles.closeModalText, { color: colors.primaryForeground }]}>I've Backed Up My Phrase</Text>
+            <TouchableOpacity style={[styles.seedCloseBtn, { backgroundColor: colors.primary }]} onPress={() => setShowSeed(false)}>
+              <Text style={[styles.seedCloseBtnText, { color: colors.primaryForeground }]}>Done</Text>
             </TouchableOpacity>
           </View>
         </View>
       </Modal>
 
-      <Modal visible={showDepositModal} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setShowDepositModal(false)}>
-        <View style={[styles.depositContainer, { backgroundColor: colors.background, paddingBottom: insets.bottom + 16 }]}>
-          <View style={[styles.depositHeader, { borderBottomColor: colors.border }]}>
-            <TouchableOpacity onPress={() => setShowDepositModal(false)}>
-              <Feather name="x" size={22} color={colors.foreground} />
-            </TouchableOpacity>
-            <Text style={[styles.depositTitle, { color: colors.foreground }]}>
-              {activeTab === "CEX" ? "Move to DEX Wallet" : "Move from CEX"}
-            </Text>
-            <View style={{ width: 22 }} />
-          </View>
-          <View style={{ padding: 20, gap: 16 }}>
-            <Text style={[styles.depositLabel, { color: colors.mutedForeground }]}>Select Asset</Text>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-              {cexBalances.filter((c) => c.balance > 0).map((coin) => (
-                <TouchableOpacity
-                  key={coin.symbol}
-                  onPress={() => setDepositSymbol(coin.symbol)}
-                  style={[styles.assetChip, { backgroundColor: depositSymbol === coin.symbol ? colors.primary : colors.secondary }]}
-                >
-                  <Text style={[styles.assetChipText, { color: depositSymbol === coin.symbol ? colors.primaryForeground : colors.foreground }]}>{coin.symbol}</Text>
-                </TouchableOpacity>
-              ))}
-            </ScrollView>
-            <View style={[styles.depositInput, { borderColor: colors.border }]}>
-              <Text style={[styles.depositLabel, { color: colors.mutedForeground }]}>Amount ({depositSymbol})</Text>
-              <TextInput
-                style={[styles.depositInputField, { color: colors.foreground }]}
-                placeholder="0.00"
-                placeholderTextColor={colors.mutedForeground}
-                value={depositAmount}
-                onChangeText={setDepositAmount}
-                keyboardType="decimal-pad"
-              />
-              <Text style={[styles.depositBalance, { color: colors.mutedForeground }]}>
-                Available: {cexBalances.find((c) => c.symbol === depositSymbol)?.balance.toFixed(6) ?? "0"}
-              </Text>
-            </View>
-            <TouchableOpacity style={[styles.depositBtn, { backgroundColor: colors.primary }]} onPress={handleDeposit} activeOpacity={0.85}>
-              <Text style={[styles.depositBtnText, { color: colors.primaryForeground }]}>Confirm Transfer</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      </Modal>
+      {/* Transfer modal */}
+      <TransferModal
+        visible={showTransfer}
+        onClose={() => setShowTransfer(false)}
+        onTransfer={handleTransfer}
+        cexBalances={cexBalances}
+        selected={transferSymbol}
+        onSelect={setTransferSymbol}
+      />
     </View>
   );
 }
 
-function ActionBtn({ icon, label, color, onPress }: { icon: string; label: string; color: string; onPress: () => void }) {
+function ActionButton({ icon, label, color, onPress }: { icon: string; label: string; color: string; onPress: () => void }) {
   const { colors } = useTheme();
   return (
     <TouchableOpacity style={styles.actionBtn} onPress={onPress} activeOpacity={0.7}>
-      <View style={[styles.actionBtnIcon, { backgroundColor: color + "22" }]}>
+      <View style={[styles.actionBtnCircle, { backgroundColor: color + "18" }]}>
         <Feather name={icon as any} size={20} color={color} />
       </View>
       <Text style={[styles.actionBtnLabel, { color: colors.mutedForeground }]}>{label}</Text>
@@ -309,67 +356,197 @@ function ActionBtn({ icon, label, color, onPress }: { icon: string; label: strin
   );
 }
 
+function TransferModal({ visible, onClose, onTransfer, cexBalances, selected, onSelect }: {
+  visible: boolean;
+  onClose: () => void;
+  onTransfer: (symbol: string, amount: number) => void;
+  cexBalances: any[];
+  selected: string;
+  onSelect: (s: string) => void;
+}) {
+  const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
+  const [amounts, setAmounts] = useState<Record<string, string>>({});
+  const selectedBal = cexBalances.find((c) => c.symbol === selected);
+  const amt = parseFloat(amounts[selected] ?? "") || 0;
+
+  return (
+    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
+      <View style={[styles.transferContainer, { backgroundColor: colors.background, paddingBottom: insets.bottom + 20 }]}>
+        <View style={[styles.transferHeader, { borderBottomColor: colors.border }]}>
+          <TouchableOpacity onPress={onClose}>
+            <Feather name="x" size={22} color={colors.foreground} />
+          </TouchableOpacity>
+          <Text style={[styles.transferTitle, { color: colors.foreground }]}>Move to DeFi Wallet</Text>
+          <View style={{ width: 22 }} />
+        </View>
+        <ScrollView contentContainerStyle={{ padding: 20, gap: 16 }}>
+          <Text style={[styles.transferLabel, { color: colors.mutedForeground }]}>Select Asset</Text>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
+            {cexBalances.filter((c) => c.balance > 0).map((coin) => (
+              <TouchableOpacity
+                key={coin.symbol}
+                onPress={() => onSelect(coin.symbol)}
+                style={[
+                  styles.assetChip,
+                  { backgroundColor: selected === coin.symbol ? colors.primary : colors.secondary,
+                    borderColor: selected === coin.symbol ? colors.primary : colors.border },
+                ]}
+              >
+                <View style={[styles.chipDot, { backgroundColor: coin.color }]} />
+                <Text style={[styles.assetChipText, { color: selected === coin.symbol ? colors.primaryForeground : colors.foreground }]}>{coin.symbol}</Text>
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
+
+          {selectedBal && (
+            <View style={[styles.amountSection, { backgroundColor: colors.card, borderColor: colors.border }]}>
+              <View style={styles.amountHeader}>
+                <Text style={[styles.transferLabel, { color: colors.mutedForeground }]}>Amount</Text>
+                <TouchableOpacity onPress={() => setAmounts((p) => ({ ...p, [selected]: selectedBal.balance.toFixed(6) }))}>
+                  <Text style={[styles.maxTag, { color: colors.primary }]}>MAX</Text>
+                </TouchableOpacity>
+              </View>
+              <View style={styles.amountRow}>
+                <CoinLogo logo={selectedBal.logo} color={selectedBal.color} size={36} />
+                <View style={{ flex: 1, gap: 2 }}>
+                  <Text
+                    style={[styles.amountInput, { color: amounts[selected] ? colors.foreground : colors.mutedForeground }]}
+                    onPress={() => {}}
+                  >
+                    {amounts[selected] || `0.000000 ${selected}`}
+                  </Text>
+                  <Text style={[styles.amountUsd, { color: colors.mutedForeground }]}>
+                    ≈ ${(amt * (COIN_PRICES[selected] ?? 1)).toFixed(2)}
+                  </Text>
+                </View>
+              </View>
+              <View style={styles.quickBtns}>
+                {["25%", "50%", "75%", "100%"].map((p) => (
+                  <TouchableOpacity
+                    key={p}
+                    style={[styles.quickBtn, { backgroundColor: colors.secondary }]}
+                    onPress={() => {
+                      const frac = parseInt(p) / 100;
+                      setAmounts((prev) => ({ ...prev, [selected]: (selectedBal.balance * frac).toFixed(6) }));
+                    }}
+                  >
+                    <Text style={[styles.quickBtnText, { color: colors.mutedForeground }]}>{p}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+              <Text style={[styles.availText, { color: colors.mutedForeground }]}>
+                Available: {selectedBal.balance.toFixed(6)} {selected}
+              </Text>
+            </View>
+          )}
+
+          <TouchableOpacity
+            style={[styles.confirmBtn, { backgroundColor: colors.primary }]}
+            onPress={() => {
+              const a = parseFloat(amounts[selected] ?? "") || 0;
+              if (a > 0) onTransfer(selected, a);
+            }}
+            activeOpacity={0.85}
+          >
+            <Text style={[styles.confirmBtnText, { color: colors.primaryForeground }]}>Confirm Transfer</Text>
+          </TouchableOpacity>
+        </ScrollView>
+      </View>
+    </Modal>
+  );
+}
+
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 20, paddingBottom: 12 },
-  title: { fontSize: 26, fontFamily: "Inter_700Bold" },
-  headerActions: { flexDirection: "row", gap: 8 },
-  headerBtn: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center" },
-  tabRow: { flexDirection: "row", paddingHorizontal: 16, borderBottomWidth: StyleSheet.hairlineWidth, marginBottom: 4 },
+  topNav: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 20, paddingBottom: 12, borderBottomWidth: StyleSheet.hairlineWidth },
+  navTitle: { fontSize: 24, fontFamily: "Inter_700Bold" },
+  navActions: { flexDirection: "row", gap: 8 },
+  navBtn: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center" },
+  tabRow: { flexDirection: "row", borderBottomWidth: StyleSheet.hairlineWidth },
   tabBtn: { flex: 1, paddingVertical: 12, alignItems: "center", borderBottomWidth: 2 },
+  tabInner: { flexDirection: "row", alignItems: "center", gap: 6 },
   tabText: { fontSize: 13, fontFamily: "Inter_600SemiBold" },
-  balanceSection: { overflow: "hidden" },
-  actionRow: { flexDirection: "row", paddingHorizontal: 16, paddingBottom: 16, justifyContent: "space-around" },
+  balanceCard: { padding: 20, gap: 16 },
+  balanceCardTop: { flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start" },
+  balanceLabel: { fontSize: 12, fontFamily: "Inter_400Regular", marginBottom: 4 },
+  balanceRow: { flexDirection: "row", alignItems: "center" },
+  balanceValue: { fontSize: 30, fontFamily: "Inter_700Bold" },
+  changeRow: { flexDirection: "row", alignItems: "center", gap: 5, marginTop: 4 },
+  changeText: { fontSize: 12, fontFamily: "Inter_600SemiBold" },
+  changeUsd: { fontSize: 12, fontFamily: "Inter_400Regular" },
+  walletTypeBadge: { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 20 },
+  walletTypeText: { fontSize: 11, fontFamily: "Inter_600SemiBold" },
+  actionRow: { flexDirection: "row", justifyContent: "space-around" },
   actionBtn: { alignItems: "center", gap: 6 },
-  actionBtnIcon: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" },
-  actionBtnLabel: { fontSize: 12, fontFamily: "Inter_500Medium" },
-  addressBox: { padding: 12, borderRadius: 10, gap: 4, flexDirection: "row", alignItems: "center" },
-  addressLabel: { fontSize: 11, fontFamily: "Inter_400Regular" },
+  actionBtnCircle: { width: 46, height: 46, borderRadius: 23, alignItems: "center", justifyContent: "center" },
+  actionBtnLabel: { fontSize: 11, fontFamily: "Inter_500Medium" },
+  addressRow: { flexDirection: "row", alignItems: "center", gap: 8, padding: 10, borderRadius: 10 },
   addressText: { flex: 1, fontSize: 12, fontFamily: "Inter_500Medium" },
-  dexActions: { flexDirection: "row", gap: 10 },
-  dexActionBtn: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, padding: 12, borderRadius: 10, borderWidth: 1 },
-  dexActionText: { fontSize: 13, fontFamily: "Inter_600SemiBold" },
-  sectionTitle: { fontSize: 11, fontFamily: "Inter_600SemiBold", letterSpacing: 1 },
-  assetRow: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 20, paddingVertical: 14, borderBottomWidth: StyleSheet.hairlineWidth },
-  assetLogo: { width: 42, height: 42, borderRadius: 21, alignItems: "center", justifyContent: "center" },
-  assetLogoText: { fontSize: 16, fontFamily: "Inter_700Bold" },
-  assetTop: { flexDirection: "row", justifyContent: "space-between" },
+  dexBtnRow: { flexDirection: "row", gap: 10 },
+  dexBtn: { flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, paddingVertical: 12, borderRadius: 12 },
+  dexBtnText: { fontSize: 13, fontFamily: "Inter_600SemiBold" },
+  allocationBar: { height: 6, flexDirection: "row", borderRadius: 3, overflow: "hidden", marginBottom: 8 },
+  allocationSegment: { height: 6 },
+  allocationLegend: { flexDirection: "row", alignItems: "center", gap: 12 },
+  legendItem: { flexDirection: "row", alignItems: "center", gap: 4 },
+  legendDot: { width: 7, height: 7, borderRadius: 3.5 },
+  legendText: { fontSize: 11, fontFamily: "Inter_400Regular" },
+  sectionHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingHorizontal: 20, paddingTop: 16, paddingBottom: 8 },
+  sectionTitle: { fontSize: 11, fontFamily: "Inter_600SemiBold", letterSpacing: 0.8 },
+  sectionAction: { fontSize: 12, fontFamily: "Inter_600SemiBold" },
+  assetList: { overflow: "hidden" },
+  assetItem: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 14, paddingHorizontal: 16 },
+  assetBorder: { borderBottomWidth: StyleSheet.hairlineWidth },
+  assetTopRow: { flexDirection: "row", justifyContent: "space-between" },
   assetSymbol: { fontSize: 14, fontFamily: "Inter_600SemiBold" },
   assetUsd: { fontSize: 14, fontFamily: "Inter_600SemiBold" },
-  assetBottom: { flexDirection: "row", justifyContent: "space-between" },
+  assetBottomRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
   assetBalance: { fontSize: 12, fontFamily: "Inter_400Regular" },
-  assetChange: { fontSize: 12, fontFamily: "Inter_500Medium" },
-  pctBar: { height: 2, borderRadius: 1, marginTop: 4 },
-  pctFill: { height: 2, borderRadius: 1 },
-  txRow: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 20, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth },
-  txIcon: { width: 38, height: 38, borderRadius: 19, alignItems: "center", justifyContent: "center" },
-  txType: { fontSize: 14, fontFamily: "Inter_500Medium" },
-  txTime: { fontSize: 11, fontFamily: "Inter_400Regular" },
-  txAmount: { fontSize: 14, fontFamily: "Inter_600SemiBold" },
+  assetRight: { flexDirection: "row", alignItems: "center", gap: 8 },
+  assetPct: { fontSize: 11, fontFamily: "Inter_400Regular" },
+  changePill: { paddingHorizontal: 7, paddingVertical: 2, borderRadius: 4 },
+  changeVal: { fontSize: 11, fontFamily: "Inter_600SemiBold" },
+  txList: { overflow: "hidden" },
+  txItem: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 13, paddingHorizontal: 16 },
+  txBorder: { borderBottomWidth: StyleSheet.hairlineWidth },
+  txIconBox: { width: 38, height: 38, borderRadius: 19, alignItems: "center", justifyContent: "center" },
+  txType: { fontSize: 13, fontFamily: "Inter_500Medium" },
+  txDate: { fontSize: 11, fontFamily: "Inter_400Regular" },
+  txAmount: { fontSize: 13, fontFamily: "Inter_600SemiBold", textAlign: "right" },
   txUsd: { fontSize: 11, fontFamily: "Inter_400Regular" },
-  emptyState: { alignItems: "center", padding: 40, gap: 12 },
-  emptyTitle: { fontSize: 17, fontFamily: "Inter_600SemiBold" },
-  emptyText: { fontSize: 13, fontFamily: "Inter_400Regular", textAlign: "center", lineHeight: 20 },
-  modalOverlay: { flex: 1, backgroundColor: "rgba(0,0,0,0.7)", justifyContent: "center", alignItems: "center", padding: 20 },
-  seedModal: { width: "100%", borderRadius: 20, padding: 20, gap: 16 },
-  seedTitle: { fontSize: 18, fontFamily: "Inter_700Bold", textAlign: "center" },
-  warningBox: { flexDirection: "row", alignItems: "center", gap: 8, padding: 10, borderRadius: 8 },
-  warningText: { fontSize: 13, fontFamily: "Inter_600SemiBold" },
-  seedGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
-  seedWord: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 10, paddingVertical: 7, borderRadius: 8, minWidth: "30%" },
-  seedNum: { fontSize: 11, fontFamily: "Inter_400Regular" },
+  emptyState: { alignItems: "center", paddingVertical: 48, gap: 10 },
+  emptyTitle: { fontSize: 16, fontFamily: "Inter_600SemiBold" },
+  emptyText: { fontSize: 13, fontFamily: "Inter_400Regular", textAlign: "center", paddingHorizontal: 32, lineHeight: 20 },
+  overlay: { flex: 1, backgroundColor: "rgba(0,0,0,0.75)", justifyContent: "center", alignItems: "center", padding: 20 },
+  seedModal: { width: "100%", borderRadius: 20, overflow: "hidden" },
+  seedModalHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", padding: 16, borderBottomWidth: StyleSheet.hairlineWidth },
+  seedModalTitle: { fontSize: 16, fontFamily: "Inter_700Bold" },
+  seedWarning: { flexDirection: "row", alignItems: "center", gap: 8, margin: 16, padding: 12, borderRadius: 10 },
+  seedWarningText: { flex: 1, fontSize: 12, fontFamily: "Inter_600SemiBold" },
+  seedGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8, padding: 16, paddingTop: 0 },
+  seedChip: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 8, minWidth: "30%", flex: 1 },
+  seedNum: { fontSize: 10, fontFamily: "Inter_400Regular", minWidth: 14 },
   seedWordText: { fontSize: 14, fontFamily: "Inter_600SemiBold" },
-  closeModalBtn: { padding: 16, borderRadius: 12, alignItems: "center" },
-  closeModalText: { fontSize: 15, fontFamily: "Inter_700Bold" },
-  depositContainer: { flex: 1 },
-  depositHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", padding: 16, borderBottomWidth: StyleSheet.hairlineWidth },
-  depositTitle: { fontSize: 16, fontFamily: "Inter_600SemiBold" },
-  depositLabel: { fontSize: 13, fontFamily: "Inter_500Medium" },
-  depositInput: { borderWidth: 1, borderRadius: 12, padding: 16, gap: 8 },
-  depositInputField: { fontSize: 22, fontFamily: "Inter_700Bold" },
-  depositBalance: { fontSize: 12, fontFamily: "Inter_400Regular" },
-  assetChip: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20 },
-  assetChipText: { fontSize: 14, fontFamily: "Inter_600SemiBold" },
-  depositBtn: { padding: 16, borderRadius: 12, alignItems: "center" },
-  depositBtnText: { fontSize: 16, fontFamily: "Inter_700Bold" },
+  seedCloseBtn: { margin: 16, marginTop: 0, padding: 15, borderRadius: 12, alignItems: "center" },
+  seedCloseBtnText: { fontSize: 15, fontFamily: "Inter_700Bold" },
+  transferContainer: { flex: 1 },
+  transferHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", padding: 16, borderBottomWidth: StyleSheet.hairlineWidth },
+  transferTitle: { fontSize: 16, fontFamily: "Inter_700Bold" },
+  transferLabel: { fontSize: 13, fontFamily: "Inter_600SemiBold" },
+  amountSection: { borderRadius: 16, borderWidth: 1, padding: 16, gap: 12 },
+  amountHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
+  maxTag: { fontSize: 12, fontFamily: "Inter_700Bold" },
+  amountRow: { flexDirection: "row", alignItems: "center", gap: 12 },
+  amountInput: { fontSize: 18, fontFamily: "Inter_600SemiBold" },
+  amountUsd: { fontSize: 12, fontFamily: "Inter_400Regular" },
+  quickBtns: { flexDirection: "row", gap: 8 },
+  quickBtn: { flex: 1, paddingVertical: 7, borderRadius: 6, alignItems: "center" },
+  quickBtnText: { fontSize: 12, fontFamily: "Inter_600SemiBold" },
+  availText: { fontSize: 12, fontFamily: "Inter_400Regular" },
+  confirmBtn: { padding: 16, borderRadius: 14, alignItems: "center" },
+  confirmBtnText: { fontSize: 16, fontFamily: "Inter_700Bold" },
+  assetChip: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 14, paddingVertical: 9, borderRadius: 20, borderWidth: 1 },
+  chipDot: { width: 8, height: 8, borderRadius: 4 },
+  assetChipText: { fontSize: 13, fontFamily: "Inter_600SemiBold" },
 });

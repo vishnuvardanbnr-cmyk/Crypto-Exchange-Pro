@@ -14,6 +14,7 @@ import { useWallet } from "@/context/WalletContext";
 import { COIN_PRICES } from "@/context/WalletContext";
 import { STAKING_PRODUCTS, LIQUID_STAKING_PRODUCTS, EARN_PRODUCTS, MARKET_DATA } from "@/data/marketData";
 import StakeModal from "@/components/StakeModal";
+import CoinLogo from "@/components/CoinLogo";
 
 type EarnTab = "Staking" | "Liquid Staking" | "Earn";
 
@@ -94,9 +95,7 @@ export default function EarnScreen() {
               activeOpacity={0.8}
             >
               <View style={styles.productTop}>
-                <View style={[styles.productLogo, { backgroundColor: colors.secondary }]}>
-                  <Text style={[styles.productLogoText, { color: colors.primary }]}>{coin?.logo ?? product.symbol[0]}</Text>
-                </View>
+                <CoinLogo logo={coin?.logo ?? product.symbol[0]} color={coin?.color ?? "#888"} size={44} />
                 <View style={{ flex: 1 }}>
                   <View style={styles.productNameRow}>
                     <Text style={[styles.productName, { color: colors.foreground }]}>{product.name}</Text>
