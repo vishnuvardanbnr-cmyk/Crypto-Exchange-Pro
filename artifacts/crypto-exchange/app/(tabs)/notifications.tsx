@@ -106,23 +106,29 @@ export default function NotificationsScreen() {
         </View>
       </View>
 
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[styles.filterScroll, { borderBottomColor: colors.border }]}>
-        {TYPE_FILTERS.map((f) => {
-          const count = f === "all" ? notifications.filter((n) => !n.read).length : notifications.filter((n) => n.type === f && !n.read).length;
-          return (
-            <TouchableOpacity
-              key={f}
-              onPress={() => setFilter(f)}
-              style={[styles.filterChip, { backgroundColor: filter === f ? colors.primary : colors.secondary, borderColor: filter === f ? colors.primary : colors.border }]}
-            >
-              <Text style={[styles.filterText, { color: filter === f ? colors.primaryForeground : colors.mutedForeground }]}>
-                {f === "all" ? "All" : TYPE_META[f as NotifType].label}
-              </Text>
-              {count > 0 && <View style={[styles.filterBadge, { backgroundColor: filter === f ? "#ffffff44" : colors.primary }]}><Text style={[styles.filterBadgeText]}>{count}</Text></View>}
-            </TouchableOpacity>
-          );
-        })}
-      </ScrollView>
+      <View style={[styles.filterRow, { borderBottomColor: colors.border }]}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterScroll}>
+          {TYPE_FILTERS.map((f) => {
+            const count = f === "all" ? notifications.filter((n) => !n.read).length : notifications.filter((n) => n.type === f && !n.read).length;
+            return (
+              <TouchableOpacity
+                key={f}
+                onPress={() => setFilter(f)}
+                style={[styles.filterChip, { backgroundColor: filter === f ? colors.primary : colors.secondary, borderColor: filter === f ? colors.primary : colors.border }]}
+              >
+                <Text style={[styles.filterText, { color: filter === f ? colors.primaryForeground : colors.mutedForeground }]}>
+                  {f === "all" ? "All" : TYPE_META[f as NotifType].label}
+                </Text>
+                {count > 0 && (
+                  <View style={[styles.filterBadge, { backgroundColor: filter === f ? "#ffffff55" : colors.primary }]}>
+                    <Text style={styles.filterBadgeText}>{count}</Text>
+                  </View>
+                )}
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
+      </View>
 
       <ScrollView contentContainerStyle={{ padding: 16, gap: 10, paddingBottom: 100 }} showsVerticalScrollIndicator={false}>
         {filtered.length === 0 && (
@@ -157,8 +163,9 @@ const styles = StyleSheet.create({
   badge: { fontSize: 20, fontFamily: "Inter_600SemiBold" },
   headerBtn: { flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 10, paddingVertical: 7, borderRadius: 8 },
   headerBtnText: { fontSize: 12, fontFamily: "Inter_600SemiBold" },
-  filterScroll: { paddingHorizontal: 16, paddingVertical: 10, gap: 8, borderBottomWidth: StyleSheet.hairlineWidth },
-  filterChip: { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 20, borderWidth: 1 },
+  filterRow: { height: 52, borderBottomWidth: StyleSheet.hairlineWidth },
+  filterScroll: { paddingHorizontal: 16, paddingVertical: 10, gap: 8, alignItems: "center", flexDirection: "row" },
+  filterChip: { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 14, paddingVertical: 7, borderRadius: 20, borderWidth: 1, height: 32, flexShrink: 0 },
   filterText: { fontSize: 12, fontFamily: "Inter_600SemiBold" },
   filterBadge: { minWidth: 18, height: 18, borderRadius: 9, alignItems: "center", justifyContent: "center", paddingHorizontal: 4 },
   filterBadgeText: { fontSize: 10, fontFamily: "Inter_700Bold", color: "#fff" },
