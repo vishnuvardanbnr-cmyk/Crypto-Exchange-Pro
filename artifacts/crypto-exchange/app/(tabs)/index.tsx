@@ -1,7 +1,8 @@
 import { Feather } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
+  Animated,
   FlatList,
   Platform,
   ScrollView,
@@ -14,51 +15,119 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme } from "@/context/ThemeContext";
 import { useWallet } from "@/context/WalletContext";
-import { MARKET_DATA, MarketCoin, formatPrice, formatVolume, formatMarketCap } from "@/data/marketData";
+import { useLivePrice } from "@/context/LivePriceContext";
+import { MARKET_DATA, MarketCoin, formatPrice, formatVolume } from "@/data/marketData";
 import CoinLogo from "@/components/CoinLogo";
 
 const FILTERS = ["All", "Gainers", "Losers", "Volume", "Market Cap"];
+
+function ConnectionDot({ connected }: { connected: boolean }) {
+  const pulse = useRef(new Animated.Value(1)).current;
+  useEffect(() => {
+    if (!connected) return;
+    const anim = Animated.loop(
+      Animated.sequence([
+        Animated.timing(pulse, { toValue: 0.3, duration: 900, useNativeDriver: true }),
+        Animated.timing(pulse, { toValue: 1, duration: 900, useNativeDriver: true }),
+      ])
+    );
+    anim.start();
+    return () => anim.stop();
+  }, [connected]);
+  return (
+    <Animated.View style={[styles.connDot, { backgroundColor: connected ? "#00C087" : "#FF4B4B", opacity: connected ? pulse : 1 }]} />
+  );
+}
+
+function PriceCell({ symbol, price, change24h }: { symbol: string; price: number; change24h: number }) {
+  const { colors } = useTheme();
+  const flashAnim = useRef(new Animated.Value(0)).current;
+  const prevPrice = useRef(price);
+  const prevIsPos = useRef(change24h >= 0);
+
+  useEffect(() => {
+    if (price > 0 && price !== prevPrice.current) {
+      prevIsPos.current = change24h >= 0;
+      prevPrice.current = price;
+      flashAnim.setValue(1);
+      Animated.timing(flashAnim, { toValue: 0, duration: 700, useNativeDriver: false }).start();
+    }
+  }, [price]);
+
+  const isPos = change24h >= 0;
+  const bg = flashAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: ["transparent", prevIsPos.current ? "#00C08740" : "#FF4B4B40"],
+  });
+
+  return (
+    <Animated.View style={[styles.priceCell, { backgroundColor: bg }]}>
+      <Text style={[styles.rowPrice, { color: colors.foreground }]}>${formatPrice(price)}</Text>
+    </Animated.View>
+  );
+}
 
 export default function MarketsScreen() {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { totalCexUsd } = useWallet();
+  const { totalCexUsd, cexBalances } = useWallet();
+  const { tickers, connected, getPrice, getChange } = useLivePrice();
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("All");
   const topPad = Platform.OS === "web" ? 67 : insets.top;
 
-  let filtered = MARKET_DATA.filter(
+  const enriched = MARKET_DATA.map((coin) => {
+    const ticker = tickers[coin.symbol];
+    return {
+      ...coin,
+      price: ticker ? ticker.price : coin.price,
+      change24h: ticker ? ticker.change24h : coin.change24h,
+      high24h: ticker ? ticker.high24h : coin.high24h,
+      low24h: ticker ? ticker.low24h : coin.low24h,
+      volume24h: ticker ? ticker.quoteVolume24h : coin.volume24h,
+    };
+  });
+
+  let filtered = enriched.filter(
     (c) =>
       c.symbol.toLowerCase().includes(search.toLowerCase()) ||
       c.name.toLowerCase().includes(search.toLowerCase())
   );
-
-  if (filter === "Gainers") filtered = [...filtered].sort((a, b) => b.change24h - a.change24h).slice(0, 10);
-  else if (filter === "Losers") filtered = [...filtered].sort((a, b) => a.change24h - b.change24h).slice(0, 10);
+  if (filter === "Gainers") filtered = [...filtered].sort((a, b) => b.change24h - a.change24h);
+  else if (filter === "Losers") filtered = [...filtered].sort((a, b) => a.change24h - b.change24h);
   else if (filter === "Volume") filtered = [...filtered].sort((a, b) => b.volume24h - a.volume24h);
   else if (filter === "Market Cap") filtered = [...filtered].sort((a, b) => b.marketCap - a.marketCap);
 
-  const trending = [...MARKET_DATA]
+  const trending = [...enriched]
+    .filter((c) => c.symbol !== "USDT" && c.symbol !== "USDC")
     .sort((a, b) => Math.abs(b.change24h) - Math.abs(a.change24h))
     .slice(0, 5);
 
+  const liveTotalUsd = cexBalances.reduce((sum, coin) => {
+    const livePrice = getPrice(coin.symbol);
+    const price = livePrice > 0 ? livePrice : coin.usdValue / (coin.balance || 1);
+    return sum + coin.balance * price;
+  }, 0) || totalCexUsd;
+
   return (
     <View style={[styles.screen, { backgroundColor: colors.background }]}>
-      {/* Header */}
       <View style={[styles.header, { paddingTop: topPad, backgroundColor: colors.background }]}>
         <View>
           <Text style={[styles.greeting, { color: colors.mutedForeground }]}>Good morning</Text>
           <Text style={[styles.portfolioVal, { color: colors.foreground }]}>
-            ${totalCexUsd.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+            ${liveTotalUsd.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
           </Text>
         </View>
         <View style={styles.headerRight}>
+          <View style={[styles.connBadge, { backgroundColor: colors.secondary }]}>
+            <ConnectionDot connected={connected} />
+            <Text style={[styles.connText, { color: connected ? "#00C087" : colors.mutedForeground }]}>
+              {connected ? "Live" : "Connecting..."}
+            </Text>
+          </View>
           <TouchableOpacity style={[styles.iconBtn, { backgroundColor: colors.secondary }]}>
             <Feather name="bell" size={17} color={colors.mutedForeground} />
-          </TouchableOpacity>
-          <TouchableOpacity style={[styles.iconBtn, { backgroundColor: colors.secondary }]}>
-            <Feather name="search" size={17} color={colors.mutedForeground} />
           </TouchableOpacity>
         </View>
       </View>
@@ -69,7 +138,6 @@ export default function MarketsScreen() {
         showsVerticalScrollIndicator={false}
         ListHeaderComponent={() => (
           <>
-            {/* Stats row */}
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.statsRow}>
               <StatChip label="24h Vol" value="$94.2B" icon="activity" color={colors.primary} colors={colors} />
               <StatChip label="Market Cap" value="$2.48T" icon="globe" color={colors.success} colors={colors} />
@@ -77,7 +145,6 @@ export default function MarketsScreen() {
               <StatChip label="Fear & Greed" value="72 Greed" icon="trending-up" color="#F0B90B" colors={colors} />
             </ScrollView>
 
-            {/* Search */}
             <View style={[styles.searchBar, { backgroundColor: colors.secondary }]}>
               <Feather name="search" size={15} color={colors.mutedForeground} />
               <TextInput
@@ -94,13 +161,15 @@ export default function MarketsScreen() {
               )}
             </View>
 
-            {/* Trending */}
             {!search && (
               <View style={{ marginBottom: 4 }}>
                 <View style={styles.sectionRow}>
                   <Text style={[styles.sectionLabel, { color: colors.mutedForeground }]}>TRENDING</Text>
-                  <View style={[styles.liveTag, { backgroundColor: colors.destructive }]}>
-                    <Text style={styles.liveText}>LIVE</Text>
+                  <View style={[styles.liveTagWrap, { backgroundColor: connected ? "#00C08718" : colors.secondary }]}>
+                    <ConnectionDot connected={connected} />
+                    <Text style={[styles.liveTagText, { color: connected ? "#00C087" : colors.mutedForeground }]}>
+                      {connected ? "LIVE" : "LOADING"}
+                    </Text>
                   </View>
                 </View>
                 <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.trendScroll}>
@@ -116,8 +185,8 @@ export default function MarketsScreen() {
                         <CoinLogo logo={coin.logo} color={coin.color} size={36} />
                         <Text style={[styles.trendSymbol, { color: colors.foreground }]}>{coin.symbol}</Text>
                         <Text style={[styles.trendPrice, { color: colors.mutedForeground }]}>${formatPrice(coin.price)}</Text>
-                        <View style={[styles.trendChangeBadge, { backgroundColor: isPos ? colors.success + "20" : colors.destructive + "20" }]}>
-                          <Text style={[styles.trendChange, { color: isPos ? colors.success : colors.destructive }]}>
+                        <View style={[styles.trendChangeBadge, { backgroundColor: isPos ? "#00C08720" : "#FF4B4B20" }]}>
+                          <Text style={[styles.trendChange, { color: isPos ? "#00C087" : "#FF4B4B" }]}>
                             {isPos ? "+" : ""}{coin.change24h.toFixed(2)}%
                           </Text>
                         </View>
@@ -128,22 +197,18 @@ export default function MarketsScreen() {
               </View>
             )}
 
-            {/* Filters */}
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
               {FILTERS.map((f) => (
                 <TouchableOpacity
                   key={f}
                   onPress={() => setFilter(f)}
-                  style={[styles.filterChip, {
-                    backgroundColor: filter === f ? colors.primary : colors.secondary,
-                  }]}
+                  style={[styles.filterChip, { backgroundColor: filter === f ? colors.primary : colors.secondary }]}
                 >
                   <Text style={[styles.filterText, { color: filter === f ? colors.primaryForeground : colors.mutedForeground }]}>{f}</Text>
                 </TouchableOpacity>
               ))}
             </ScrollView>
 
-            {/* List header */}
             <View style={[styles.listHeader, { borderBottomColor: colors.border }]}>
               <Text style={[styles.listHeaderText, { color: colors.mutedForeground, flex: 2.5 }]}>Name</Text>
               <Text style={[styles.listHeaderText, { color: colors.mutedForeground, flex: 1.5, textAlign: "right" }]}>Price</Text>
@@ -177,12 +242,12 @@ function StatChip({ label, value, icon, color, colors }: { label: string; value:
   );
 }
 
-function MarketRow({ coin, rank, onPress }: { coin: MarketCoin; rank: number; onPress: () => void }) {
+function MarketRow({ coin, rank, onPress }: { coin: MarketCoin & { price: number; change24h: number; volume24h: number }; rank: number; onPress: () => void }) {
   const { colors } = useTheme();
   const isPos = coin.change24h >= 0;
   return (
     <TouchableOpacity style={[styles.row, { borderBottomColor: colors.border }]} onPress={onPress} activeOpacity={0.7}>
-      <View style={[styles.rowLeft]}>
+      <View style={styles.rowLeft}>
         <Text style={[styles.rowRank, { color: colors.mutedForeground }]}>{rank}</Text>
         <CoinLogo logo={coin.logo} color={coin.color} size={38} />
         <View>
@@ -190,9 +255,9 @@ function MarketRow({ coin, rank, onPress }: { coin: MarketCoin; rank: number; on
           <Text style={[styles.rowName, { color: colors.mutedForeground }]} numberOfLines={1}>{coin.name}</Text>
         </View>
       </View>
-      <Text style={[styles.rowPrice, { color: colors.foreground }]}>${formatPrice(coin.price)}</Text>
-      <View style={[styles.changeBadge, { backgroundColor: isPos ? colors.success + "18" : colors.destructive + "18" }]}>
-        <Text style={[styles.changeText, { color: isPos ? colors.success : colors.destructive }]}>
+      <PriceCell symbol={coin.symbol} price={coin.price} change24h={coin.change24h} />
+      <View style={[styles.changeBadge, { backgroundColor: isPos ? "#00C08718" : "#FF4B4B18" }]}>
+        <Text style={[styles.changeText, { color: isPos ? "#00C087" : "#FF4B4B" }]}>
           {isPos ? "+" : ""}{coin.change24h.toFixed(2)}%
         </Text>
       </View>
@@ -206,7 +271,10 @@ const styles = StyleSheet.create({
   header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 20, paddingBottom: 14 },
   greeting: { fontSize: 12, fontFamily: "Inter_400Regular", marginBottom: 2 },
   portfolioVal: { fontSize: 22, fontFamily: "Inter_700Bold" },
-  headerRight: { flexDirection: "row", gap: 8 },
+  headerRight: { flexDirection: "row", gap: 8, alignItems: "center" },
+  connBadge: { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 20 },
+  connDot: { width: 6, height: 6, borderRadius: 3 },
+  connText: { fontSize: 11, fontFamily: "Inter_600SemiBold" },
   iconBtn: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center" },
   statsRow: { paddingHorizontal: 16, paddingBottom: 12, gap: 10 },
   statChip: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 12 },
@@ -216,10 +284,10 @@ const styles = StyleSheet.create({
   searchInput: { flex: 1, fontSize: 14, fontFamily: "Inter_400Regular" },
   sectionRow: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 20, marginBottom: 10 },
   sectionLabel: { fontSize: 11, fontFamily: "Inter_600SemiBold", letterSpacing: 0.8 },
-  liveTag: { paddingHorizontal: 6, paddingVertical: 2, borderRadius: 4 },
-  liveText: { fontSize: 9, fontFamily: "Inter_700Bold", color: "#fff", letterSpacing: 1 },
+  liveTagWrap: { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 10 },
+  liveTagText: { fontSize: 10, fontFamily: "Inter_700Bold", letterSpacing: 0.5 },
   trendScroll: { paddingHorizontal: 16, gap: 10, paddingBottom: 12 },
-  trendCard: { width: 120, padding: 12, borderRadius: 14, gap: 6, alignItems: "center" },
+  trendCard: { width: 116, padding: 12, borderRadius: 14, gap: 5, alignItems: "center" },
   trendSymbol: { fontSize: 13, fontFamily: "Inter_700Bold" },
   trendPrice: { fontSize: 11, fontFamily: "Inter_500Medium" },
   trendChangeBadge: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 },
@@ -234,7 +302,8 @@ const styles = StyleSheet.create({
   rowRank: { fontSize: 11, fontFamily: "Inter_400Regular", width: 18, textAlign: "center" },
   rowSymbol: { fontSize: 14, fontFamily: "Inter_600SemiBold" },
   rowName: { fontSize: 11, fontFamily: "Inter_400Regular", maxWidth: 70 },
-  rowPrice: { flex: 1.5, fontSize: 13, fontFamily: "Inter_600SemiBold", textAlign: "right" },
+  priceCell: { flex: 1.5, alignItems: "flex-end", borderRadius: 4, paddingVertical: 2, paddingHorizontal: 4 },
+  rowPrice: { fontSize: 13, fontFamily: "Inter_600SemiBold", textAlign: "right" },
   changeBadge: { flex: 1, paddingHorizontal: 4, paddingVertical: 3, borderRadius: 5, alignItems: "center", marginHorizontal: 4 },
   changeText: { fontSize: 11, fontFamily: "Inter_600SemiBold" },
   rowVol: { flex: 1.2, fontSize: 11, fontFamily: "Inter_400Regular", textAlign: "right" },

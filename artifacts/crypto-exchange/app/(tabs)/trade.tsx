@@ -1,9 +1,10 @@
 import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import { useLocalSearchParams } from "expo-router";
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import {
   Alert,
+  Animated,
   Platform,
   ScrollView,
   StyleSheet,
@@ -15,6 +16,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme } from "@/context/ThemeContext";
 import { useWallet, COIN_PRICES } from "@/context/WalletContext";
+import { useLivePrice } from "@/context/LivePriceContext";
 import { MARKET_DATA, formatPrice, generateOrderBook } from "@/data/marketData";
 import PriceChart from "@/components/PriceChart";
 import CoinLogo from "@/components/CoinLogo";
@@ -31,11 +33,37 @@ const PAIRS = [
 ];
 const TIME_FRAMES = ["15m", "1H", "4H", "1D", "1W"];
 
+function LivePriceBadge({ price, isPositive }: { price: number; isPositive: boolean }) {
+  const { colors } = useTheme();
+  const flashAnim = useRef(new Animated.Value(0)).current;
+  const prevPrice = useRef(price);
+
+  useEffect(() => {
+    if (price > 0 && price !== prevPrice.current) {
+      prevPrice.current = price;
+      flashAnim.setValue(1);
+      Animated.timing(flashAnim, { toValue: 0, duration: 600, useNativeDriver: false }).start();
+    }
+  }, [price]);
+
+  const color = flashAnim.interpolate({
+    inputRange: [0, 1],
+    outputRange: [isPositive ? "#00C087" : "#FF4B4B", isPositive ? "#00FF99" : "#FF6666"],
+  });
+
+  return (
+    <Animated.Text style={[styles.bigPrice, { color }]}>
+      ${formatPrice(price)}
+    </Animated.Text>
+  );
+}
+
 export default function TradeScreen() {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ symbol?: string }>();
   const { cexBalances, buyCoin, sellCoin } = useWallet();
+  const { getTicker, connected } = useLivePrice();
   const topPad = Platform.OS === "web" ? 67 : insets.top;
 
   const initialBase = params.symbol ?? "BTC";
@@ -47,10 +75,16 @@ export default function TradeScreen() {
   const [limitPrice, setLimitPrice] = useState("");
   const [chartTab, setChartTab] = useState<"chart" | "book" | "info">("chart");
 
-  const coin = MARKET_DATA.find((c) => c.symbol === selectedBase) ?? MARKET_DATA[0];
-  const marketPrice = coin.price;
+  const staticCoin = MARKET_DATA.find((c) => c.symbol === selectedBase) ?? MARKET_DATA[0];
+  const liveTicker = getTicker(selectedBase);
+  const marketPrice = liveTicker ? liveTicker.price : staticCoin.price;
+  const change24h = liveTicker ? liveTicker.change24h : staticCoin.change24h;
+  const high24h = liveTicker ? liveTicker.high24h : staticCoin.high24h;
+  const low24h = liveTicker ? liveTicker.low24h : staticCoin.low24h;
+  const volume24h = liveTicker ? liveTicker.quoteVolume24h : staticCoin.volume24h;
+
   const orderBook = generateOrderBook(marketPrice);
-  const isPositive = coin.change24h >= 0;
+  const isPositive = change24h >= 0;
   const usdt = cexBalances.find((c) => c.symbol === "USDT");
   const baseCoin = cexBalances.find((c) => c.symbol === selectedBase);
 
@@ -75,7 +109,6 @@ export default function TradeScreen() {
 
   return (
     <View style={[styles.screen, { backgroundColor: colors.background }]}>
-      {/* Pairs scroll */}
       <View style={[styles.pairsBar, { paddingTop: topPad, backgroundColor: colors.background, borderBottomColor: colors.border }]}>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.pairsScroll}>
           {PAIRS.map((p) => (
@@ -91,35 +124,36 @@ export default function TradeScreen() {
       </View>
 
       <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 100 }} showsVerticalScrollIndicator={false}>
-        {/* Price header */}
         <View style={[styles.priceHeader, { borderBottomColor: colors.border }]}>
           <View style={styles.priceHeaderLeft}>
-            <CoinLogo logo={coin.logo} color={coin.color} size={32} />
+            <CoinLogo logo={staticCoin.logo} color={staticCoin.color} size={32} />
             <View>
               <Text style={[styles.pricePair, { color: colors.foreground }]}>{selectedBase}/USDT</Text>
-              <Text style={[styles.priceExchange, { color: colors.mutedForeground }]}>Spot · Maker 0.10%</Text>
+              <View style={styles.liveRow}>
+                <View style={[styles.liveDot, { backgroundColor: connected ? "#00C087" : "#888" }]} />
+                <Text style={[styles.liveLabel, { color: colors.mutedForeground }]}>
+                  {connected ? "Live · 0.10% fee" : "Connecting..."}
+                </Text>
+              </View>
             </View>
           </View>
-          <View style={{ alignItems: "flex-end" }}>
-            <Text style={[styles.bigPrice, { color: isPositive ? colors.success : colors.destructive }]}>
-              ${formatPrice(marketPrice)}
-            </Text>
-            <View style={[styles.changeTag, { backgroundColor: isPositive ? colors.success + "18" : colors.destructive + "18" }]}>
-              <Feather name={isPositive ? "arrow-up-right" : "arrow-down-right"} size={11} color={isPositive ? colors.success : colors.destructive} />
-              <Text style={[styles.changeTagText, { color: isPositive ? colors.success : colors.destructive }]}>
-                {isPositive ? "+" : ""}{coin.change24h.toFixed(2)}%
+          <View style={{ alignItems: "flex-end", gap: 4 }}>
+            <LivePriceBadge price={marketPrice} isPositive={isPositive} />
+            <View style={[styles.changeTag, { backgroundColor: isPositive ? "#00C08718" : "#FF4B4B18" }]}>
+              <Feather name={isPositive ? "arrow-up-right" : "arrow-down-right"} size={11} color={isPositive ? "#00C087" : "#FF4B4B"} />
+              <Text style={[styles.changeTagText, { color: isPositive ? "#00C087" : "#FF4B4B" }]}>
+                {isPositive ? "+" : ""}{change24h.toFixed(2)}%
               </Text>
             </View>
           </View>
         </View>
 
-        {/* 24h stats */}
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[styles.statsScroll, { borderBottomColor: colors.border }]}>
           {[
-            { label: "24h High", value: `$${formatPrice(coin.high24h)}`, color: colors.success },
-            { label: "24h Low", value: `$${formatPrice(coin.low24h)}`, color: colors.destructive },
-            { label: "24h Vol", value: `${(coin.volume24h / coin.price / 1e6).toFixed(2)}M ${selectedBase}`, color: colors.foreground },
-            { label: "24h Val", value: `$${(coin.volume24h / 1e9).toFixed(2)}B`, color: colors.foreground },
+            { label: "24h High", value: `$${formatPrice(high24h)}`, color: "#00C087" },
+            { label: "24h Low", value: `$${formatPrice(low24h)}`, color: "#FF4B4B" },
+            { label: "24h Vol (USDT)", value: `$${(volume24h / 1e9).toFixed(2)}B`, color: colors.foreground },
+            { label: "24h Vol", value: `${(volume24h / marketPrice / 1e6).toFixed(2)}M ${selectedBase}`, color: colors.foreground },
           ].map((s) => (
             <View key={s.label} style={styles.statBlock}>
               <Text style={[styles.statBlockLabel, { color: colors.mutedForeground }]}>{s.label}</Text>
@@ -128,7 +162,6 @@ export default function TradeScreen() {
           ))}
         </ScrollView>
 
-        {/* Chart tab switcher */}
         <View style={[styles.tabBar, { borderBottomColor: colors.border }]}>
           {(["chart", "book", "info"] as const).map((t) => (
             <TouchableOpacity key={t} onPress={() => setChartTab(t)} style={[styles.tabBarBtn, { borderBottomColor: chartTab === t ? colors.primary : "transparent" }]}>
@@ -163,52 +196,53 @@ export default function TradeScreen() {
             </View>
             {orderBook.asks.slice(0, 7).reverse().map((a, i) => (
               <View key={`a${i}`} style={styles.obRow}>
-                <View style={[styles.obDepth, { width: `${Math.min(a.total / orderBook.asks[6].total * 100, 100)}%`, backgroundColor: colors.destructive + "18", left: 0 }]} />
-                <Text style={[styles.obPrice, { color: colors.destructive }]}>{formatPrice(a.price)}</Text>
+                <View style={[styles.obDepth, { width: `${Math.min(a.total / orderBook.asks[6].total * 100, 100)}%`, backgroundColor: "#FF4B4B18" }]} />
+                <Text style={[styles.obPrice, { color: "#FF4B4B" }]}>{formatPrice(a.price)}</Text>
                 <Text style={[styles.obAmt, { color: colors.foreground }]}>{a.amount.toFixed(4)}</Text>
                 <Text style={[styles.obTotal, { color: colors.mutedForeground }]}>{a.total.toFixed(3)}</Text>
               </View>
             ))}
             <View style={[styles.obMid, { backgroundColor: colors.secondary }]}>
-              <Text style={[styles.obMidPrice, { color: isPositive ? colors.success : colors.destructive }]}>${formatPrice(marketPrice)}</Text>
-              <Feather name={isPositive ? "arrow-up" : "arrow-down"} size={13} color={isPositive ? colors.success : colors.destructive} />
-              <Text style={[styles.obMidLabel, { color: colors.mutedForeground }]}>Mark Price</Text>
+              <Text style={[styles.obMidPrice, { color: isPositive ? "#00C087" : "#FF4B4B" }]}>${formatPrice(marketPrice)}</Text>
+              <Feather name={isPositive ? "arrow-up" : "arrow-down"} size={13} color={isPositive ? "#00C087" : "#FF4B4B"} />
+              <View style={[styles.liveDot, { backgroundColor: connected ? "#00C087" : "#888" }]} />
             </View>
             {orderBook.bids.slice(0, 7).map((b, i) => (
               <View key={`b${i}`} style={styles.obRow}>
-                <View style={[styles.obDepth, { width: `${Math.min(b.total / orderBook.bids[6].total * 100, 100)}%`, backgroundColor: colors.success + "18", left: 0 }]} />
-                <Text style={[styles.obPrice, { color: colors.success }]}>{formatPrice(b.price)}</Text>
+                <View style={[styles.obDepth, { width: `${Math.min(b.total / orderBook.bids[6].total * 100, 100)}%`, backgroundColor: "#00C08718" }]} />
+                <Text style={[styles.obPrice, { color: "#00C087" }]}>{formatPrice(b.price)}</Text>
                 <Text style={[styles.obAmt, { color: colors.foreground }]}>{b.amount.toFixed(4)}</Text>
                 <Text style={[styles.obTotal, { color: colors.mutedForeground }]}>{b.total.toFixed(3)}</Text>
               </View>
             ))}
           </View>
         ) : (
-          <View style={{ padding: 16, gap: 10 }}>
+          <View style={{ padding: 16, gap: 0 }}>
             {[
-              { label: "Coin", value: coin.name },
-              { label: "Symbol", value: coin.symbol },
-              { label: "Market Cap", value: `$${(coin.marketCap / 1e9).toFixed(2)}B` },
-              { label: "Circulating Supply", value: `${(coin.marketCap / coin.price / 1e6).toFixed(2)}M` },
-              { label: "24h Volume", value: `$${(coin.volume24h / 1e9).toFixed(2)}B` },
-              { label: "All-Time High", value: `$${formatPrice(coin.price * 1.42)}` },
-            ].map((item) => (
+              { label: "Coin", value: staticCoin.name },
+              { label: "Symbol", value: staticCoin.symbol },
+              { label: "Current Price", value: `$${formatPrice(marketPrice)}`, highlight: true },
+              { label: "24h Change", value: `${isPositive ? "+" : ""}${change24h.toFixed(2)}%`, color: isPositive ? "#00C087" : "#FF4B4B" },
+              { label: "24h High", value: `$${formatPrice(high24h)}`, color: "#00C087" },
+              { label: "24h Low", value: `$${formatPrice(low24h)}`, color: "#FF4B4B" },
+              { label: "24h Volume", value: `$${(volume24h / 1e9).toFixed(2)}B` },
+              { label: "Market Cap", value: `$${(staticCoin.marketCap / 1e9).toFixed(2)}B` },
+            ].map((item, i) => (
               <View key={item.label} style={[styles.infoRow, { borderBottomColor: colors.border }]}>
                 <Text style={[styles.infoLabel, { color: colors.mutedForeground }]}>{item.label}</Text>
-                <Text style={[styles.infoValue, { color: colors.foreground }]}>{item.value}</Text>
+                <Text style={[styles.infoValue, { color: (item as any).color ?? colors.foreground, fontFamily: (item as any).highlight ? "Inter_700Bold" : "Inter_600SemiBold" }]}>{item.value}</Text>
               </View>
             ))}
           </View>
         )}
 
-        {/* Trade panel */}
         <View style={[styles.tradePanel, { backgroundColor: colors.card, margin: 12, borderRadius: 18 }]}>
           <View style={styles.sideBtns}>
             {(["Buy", "Sell"] as const).map((s) => (
               <TouchableOpacity
                 key={s}
                 onPress={() => setSide(s)}
-                style={[styles.sideBtn, { backgroundColor: side === s ? (s === "Buy" ? colors.success : colors.destructive) : colors.secondary }]}
+                style={[styles.sideBtn, { backgroundColor: side === s ? (s === "Buy" ? "#00C087" : "#FF4B4B") : colors.secondary }]}
               >
                 <Text style={[styles.sideBtnText, { color: side === s ? "#fff" : colors.mutedForeground }]}>{s} {selectedBase}</Text>
               </TouchableOpacity>
@@ -220,7 +254,7 @@ export default function TradeScreen() {
               <TouchableOpacity
                 key={ot}
                 onPress={() => setOrderType(ot)}
-                style={[styles.orderTypeBtn, { borderBottomColor: orderType === ot ? (side === "Buy" ? colors.success : colors.destructive) : "transparent" }]}
+                style={[styles.orderTypeBtn, { borderBottomColor: orderType === ot ? (side === "Buy" ? "#00C087" : "#FF4B4B") : "transparent" }]}
               >
                 <Text style={[styles.orderTypeText, { color: orderType === ot ? colors.foreground : colors.mutedForeground }]}>{ot}</Text>
               </TouchableOpacity>
@@ -271,6 +305,7 @@ export default function TradeScreen() {
           {numAmount > 0 && (
             <View style={[styles.summary, { backgroundColor: colors.secondary, borderRadius: 10 }]}>
               {[
+                { label: "Est. Price", value: `$${formatPrice(execPrice)}` },
                 { label: "Total", value: `$${usdTotal.toFixed(2)}` },
                 { label: "Fee (0.1%)", value: `$${fee.toFixed(4)}` },
                 { label: "You receive", value: side === "Buy" ? `${numAmount.toFixed(6)} ${selectedBase}` : `$${(usdTotal - fee).toFixed(2)}` },
@@ -284,16 +319,12 @@ export default function TradeScreen() {
           )}
 
           <View style={styles.balanceInfo}>
-            <Text style={[styles.balInfoText, { color: colors.mutedForeground }]}>
-              USDT: ${(usdt?.balance ?? 0).toFixed(2)}
-            </Text>
-            <Text style={[styles.balInfoText, { color: colors.mutedForeground }]}>
-              {selectedBase}: {(baseCoin?.balance ?? 0).toFixed(6)}
-            </Text>
+            <Text style={[styles.balInfoText, { color: colors.mutedForeground }]}>USDT: ${(usdt?.balance ?? 0).toFixed(2)}</Text>
+            <Text style={[styles.balInfoText, { color: colors.mutedForeground }]}>{selectedBase}: {(baseCoin?.balance ?? 0).toFixed(6)}</Text>
           </View>
 
           <TouchableOpacity
-            style={[styles.tradeBtn, { backgroundColor: side === "Buy" ? colors.success : colors.destructive }]}
+            style={[styles.tradeBtn, { backgroundColor: side === "Buy" ? "#00C087" : "#FF4B4B" }]}
             onPress={handleTrade}
             activeOpacity={0.88}
           >
@@ -314,9 +345,11 @@ const styles = StyleSheet.create({
   priceHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth },
   priceHeaderLeft: { flexDirection: "row", alignItems: "center", gap: 10 },
   pricePair: { fontSize: 17, fontFamily: "Inter_700Bold" },
-  priceExchange: { fontSize: 11, fontFamily: "Inter_400Regular" },
-  bigPrice: { fontSize: 22, fontFamily: "Inter_700Bold" },
-  changeTag: { flexDirection: "row", alignItems: "center", gap: 3, paddingHorizontal: 7, paddingVertical: 3, borderRadius: 5, marginTop: 2 },
+  liveRow: { flexDirection: "row", alignItems: "center", gap: 5 },
+  liveDot: { width: 6, height: 6, borderRadius: 3 },
+  liveLabel: { fontSize: 11, fontFamily: "Inter_400Regular" },
+  bigPrice: { fontSize: 24, fontFamily: "Inter_700Bold" },
+  changeTag: { flexDirection: "row", alignItems: "center", gap: 3, paddingHorizontal: 7, paddingVertical: 3, borderRadius: 5 },
   changeTagText: { fontSize: 11, fontFamily: "Inter_600SemiBold" },
   statsScroll: { paddingHorizontal: 16, paddingVertical: 10, gap: 24, borderBottomWidth: StyleSheet.hairlineWidth },
   statBlock: { gap: 2 },
@@ -332,16 +365,15 @@ const styles = StyleSheet.create({
   obColHeader: { flexDirection: "row", justifyContent: "space-between", paddingVertical: 6, borderBottomWidth: StyleSheet.hairlineWidth },
   obColText: { flex: 1, fontSize: 10, fontFamily: "Inter_500Medium" },
   obRow: { flexDirection: "row", justifyContent: "space-between", paddingVertical: 3, position: "relative" },
-  obDepth: { position: "absolute", top: 0, bottom: 0 },
+  obDepth: { position: "absolute", top: 0, bottom: 0, left: 0 },
   obPrice: { flex: 1, fontSize: 12, fontFamily: "Inter_500Medium" },
   obAmt: { flex: 1, fontSize: 12, fontFamily: "Inter_400Regular", textAlign: "center" },
   obTotal: { flex: 1, fontSize: 12, fontFamily: "Inter_400Regular", textAlign: "right" },
   obMid: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, paddingVertical: 7, borderRadius: 8, marginVertical: 4 },
   obMidPrice: { fontSize: 15, fontFamily: "Inter_700Bold" },
-  obMidLabel: { fontSize: 10, fontFamily: "Inter_400Regular" },
-  infoRow: { flexDirection: "row", justifyContent: "space-between", paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth },
+  infoRow: { flexDirection: "row", justifyContent: "space-between", paddingVertical: 13, borderBottomWidth: StyleSheet.hairlineWidth },
   infoLabel: { fontSize: 13, fontFamily: "Inter_400Regular" },
-  infoValue: { fontSize: 13, fontFamily: "Inter_600SemiBold" },
+  infoValue: { fontSize: 13 },
   tradePanel: { padding: 16, gap: 12 },
   sideBtns: { flexDirection: "row", gap: 8 },
   sideBtn: { flex: 1, paddingVertical: 12, borderRadius: 10, alignItems: "center" },

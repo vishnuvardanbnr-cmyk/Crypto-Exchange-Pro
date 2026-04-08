@@ -15,6 +15,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme } from "@/context/ThemeContext";
 import { useWallet, COIN_PRICES } from "@/context/WalletContext";
+import { useLivePrice } from "@/context/LivePriceContext";
 import { MARKET_DATA, formatPrice } from "@/data/marketData";
 import CoinLogo from "@/components/CoinLogo";
 
@@ -24,6 +25,7 @@ export default function SwapScreen() {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const { cexBalances, swapCoins } = useWallet();
+  const { getPrice, connected } = useLivePrice();
   const topPad = Platform.OS === "web" ? 67 : insets.top;
 
   const [fromSymbol, setFromSymbol] = useState("USDT");
@@ -33,8 +35,10 @@ export default function SwapScreen() {
   const [showToPicker, setShowToPicker] = useState(false);
   const [slippage, setSlippage] = useState("0.5");
 
-  const fromPrice = COIN_PRICES[fromSymbol] ?? 1;
-  const toPrice = COIN_PRICES[toSymbol] ?? 1;
+  const liveFrom = getPrice(fromSymbol);
+  const liveTo = getPrice(toSymbol);
+  const fromPrice = liveFrom > 0 ? liveFrom : (COIN_PRICES[fromSymbol] ?? 1);
+  const toPrice = liveTo > 0 ? liveTo : (COIN_PRICES[toSymbol] ?? 1);
   const numAmount = parseFloat(amount) || 0;
   const usdValue = numAmount * fromPrice;
   const toAmount = toPrice > 0 ? usdValue / toPrice : 0;
@@ -160,14 +164,15 @@ export default function SwapScreen() {
         </View>
 
         {/* Rate badge */}
-        {numAmount > 0 && (
-          <View style={[styles.rateBadge, { backgroundColor: colors.secondary }]}>
-            <Feather name="refresh-cw" size={12} color={colors.mutedForeground} />
-            <Text style={[styles.rateText, { color: colors.foreground }]}>
-              1 {fromSymbol} = {rate.toFixed(fromSymbol === "USDT" || fromSymbol === "USDC" ? 6 : 4)} {toSymbol}
-            </Text>
-          </View>
-        )}
+        <View style={[styles.rateBadge, { backgroundColor: colors.secondary }]}>
+          <View style={[styles.rateLiveDot, { backgroundColor: connected ? "#00C087" : "#888" }]} />
+          <Text style={[styles.rateText, { color: colors.foreground }]}>
+            {numAmount > 0
+              ? `1 ${fromSymbol} = ${rate.toFixed(fromSymbol === "USDT" || fromSymbol === "USDC" ? 6 : 4)} ${toSymbol}`
+              : connected ? "Live rates · Powered by Binance" : "Connecting to Binance..."
+            }
+          </Text>
+        </View>
 
         {/* Details card */}
         {numAmount > 0 && (
@@ -311,6 +316,7 @@ const styles = StyleSheet.create({
   flipLine: { flex: 1, height: 1 },
   flipBtn: { width: 42, height: 42, borderRadius: 21, alignItems: "center", justifyContent: "center" },
   rateBadge: { flexDirection: "row", alignItems: "center", gap: 8, alignSelf: "center", paddingHorizontal: 14, paddingVertical: 7, borderRadius: 20 },
+  rateLiveDot: { width: 6, height: 6, borderRadius: 3 },
   rateText: { fontSize: 12, fontFamily: "Inter_600SemiBold" },
   detailCard: { borderRadius: 16, overflow: "hidden" },
   slippageRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", padding: 14 },

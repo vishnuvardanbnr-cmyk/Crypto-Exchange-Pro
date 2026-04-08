@@ -14,6 +14,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme } from "@/context/ThemeContext";
 import { useWallet, COIN_PRICES } from "@/context/WalletContext";
+import { useLivePrice } from "@/context/LivePriceContext";
 import CoinLogo from "@/components/CoinLogo";
 import CreateDexWallet from "@/components/CreateDexWallet";
 
@@ -26,6 +27,7 @@ export default function WalletScreen() {
     cexBalances, dexBalances, transactions, totalCexUsd, totalDexUsd,
     dexCreated, dexAddress, dexSeedPhrase, depositToDex,
   } = useWallet();
+  const { getPrice, connected } = useLivePrice();
   const topPad = Platform.OS === "web" ? 67 : insets.top;
   const [activeTab, setActiveTab] = useState<WalletTab>("CEX");
   const [showSeed, setShowSeed] = useState(false);
@@ -33,8 +35,31 @@ export default function WalletScreen() {
   const [transferSymbol, setTransferSymbol] = useState("ETH");
   const [hideBalance, setHideBalance] = useState(false);
 
-  const balances = activeTab === "CEX" ? cexBalances : dexBalances;
-  const totalUsd = activeTab === "CEX" ? totalCexUsd : totalDexUsd;
+  const liveCexTotal = cexBalances.reduce((sum, coin) => {
+    const lp = getPrice(coin.symbol);
+    const price = lp > 0 ? lp : (coin.balance > 0 ? coin.usdValue / coin.balance : 0);
+    return sum + coin.balance * price;
+  }, 0) || totalCexUsd;
+
+  const liveDexTotal = dexBalances.reduce((sum, coin) => {
+    const lp = getPrice(coin.symbol);
+    const price = lp > 0 ? lp : (coin.balance > 0 ? coin.usdValue / coin.balance : 0);
+    return sum + coin.balance * price;
+  }, 0) || totalDexUsd;
+
+  const enrichedCex = cexBalances.map((coin) => {
+    const lp = getPrice(coin.symbol);
+    if (lp <= 0 || coin.balance <= 0) return coin;
+    return { ...coin, usdValue: coin.balance * lp };
+  });
+  const enrichedDex = dexBalances.map((coin) => {
+    const lp = getPrice(coin.symbol);
+    if (lp <= 0 || coin.balance <= 0) return coin;
+    return { ...coin, usdValue: coin.balance * lp };
+  });
+
+  const balances = activeTab === "CEX" ? enrichedCex : enrichedDex;
+  const totalUsd = activeTab === "CEX" ? liveCexTotal : liveDexTotal;
   const change24h = 2.4;
   const changeUsd = (totalUsd * change24h) / 100;
 
@@ -116,17 +141,25 @@ export default function WalletScreen() {
                   </View>
                 )}
               </View>
-              {activeTab === "CEX" ? (
-                <View style={[styles.walletTypeBadge, { backgroundColor: colors.primary + "20" }]}>
-                  <Feather name="server" size={14} color={colors.primary} />
-                  <Text style={[styles.walletTypeText, { color: colors.primary }]}>Custodial</Text>
+              <View style={{ alignItems: "flex-end", gap: 6 }}>
+                {activeTab === "CEX" ? (
+                  <View style={[styles.walletTypeBadge, { backgroundColor: colors.primary + "20" }]}>
+                    <Feather name="server" size={14} color={colors.primary} />
+                    <Text style={[styles.walletTypeText, { color: colors.primary }]}>Custodial</Text>
+                  </View>
+                ) : (
+                  <View style={[styles.walletTypeBadge, { backgroundColor: colors.success + "20" }]}>
+                    <Feather name="shield" size={14} color={colors.success} />
+                    <Text style={[styles.walletTypeText, { color: colors.success }]}>Self-Custody</Text>
+                  </View>
+                )}
+                <View style={[styles.liveBadge, { backgroundColor: connected ? "#00C08718" : colors.secondary }]}>
+                  <View style={[styles.liveDotSmall, { backgroundColor: connected ? "#00C087" : "#888" }]} />
+                  <Text style={[styles.liveBadgeText, { color: connected ? "#00C087" : colors.mutedForeground }]}>
+                    {connected ? "Live" : "Loading"}
+                  </Text>
                 </View>
-              ) : (
-                <View style={[styles.walletTypeBadge, { backgroundColor: colors.success + "20" }]}>
-                  <Feather name="shield" size={14} color={colors.success} />
-                  <Text style={[styles.walletTypeText, { color: colors.success }]}>Self-Custody</Text>
-                </View>
-              )}
+              </View>
             </View>
 
             {activeTab === "CEX" ? (
@@ -477,6 +510,9 @@ const styles = StyleSheet.create({
   changeUsd: { fontSize: 12, fontFamily: "Inter_400Regular" },
   walletTypeBadge: { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 20 },
   walletTypeText: { fontSize: 11, fontFamily: "Inter_600SemiBold" },
+  liveBadge: { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 10 },
+  liveDotSmall: { width: 5, height: 5, borderRadius: 2.5 },
+  liveBadgeText: { fontSize: 10, fontFamily: "Inter_600SemiBold" },
   actionRow: { flexDirection: "row", justifyContent: "space-around" },
   actionBtn: { alignItems: "center", gap: 6 },
   actionBtnCircle: { width: 46, height: 46, borderRadius: 23, alignItems: "center", justifyContent: "center" },
