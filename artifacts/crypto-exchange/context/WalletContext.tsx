@@ -55,9 +55,9 @@ interface WalletState {
 }
 
 interface WalletContextType extends WalletState {
-  buyCoin: (symbol: string, usdAmount: number) => void;
-  sellCoin: (symbol: string, usdAmount: number) => void;
-  swapCoins: (fromSymbol: string, toSymbol: string, amount: number) => boolean;
+  buyCoin: (symbol: string, usdAmount: number, livePrice?: number) => void;
+  sellCoin: (symbol: string, usdAmount: number, livePrice?: number) => void;
+  swapCoins: (fromSymbol: string, toSymbol: string, amount: number, fromLivePrice?: number, toLivePrice?: number) => boolean;
   stakeCoins: (symbol: string, amount: number, apy: number, type: StakePosition["type"], duration?: number) => boolean;
   unstakePosition: (id: string) => void;
   createDexWallet: () => string[];
@@ -157,9 +157,9 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     totalDexUsd: dex.reduce((s, c) => s + c.usdValue, 0),
   });
 
-  const buyCoin = useCallback((symbol: string, usdAmount: number) => {
+  const buyCoin = useCallback((symbol: string, usdAmount: number, livePrice?: number) => {
     setState((prev) => {
-      const price = COIN_PRICES[symbol] ?? 1;
+      const price = (livePrice && livePrice > 0) ? livePrice : (COIN_PRICES[symbol] ?? 1);
       const coinAmount = usdAmount / price;
       const usdtIdx = prev.cexBalances.findIndex((c) => c.symbol === "USDT");
       if (usdtIdx < 0 || prev.cexBalances[usdtIdx].balance < usdAmount) return prev;
@@ -178,9 +178,9 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     });
   }, []);
 
-  const sellCoin = useCallback((symbol: string, usdAmount: number) => {
+  const sellCoin = useCallback((symbol: string, usdAmount: number, livePrice?: number) => {
     setState((prev) => {
-      const price = COIN_PRICES[symbol] ?? 1;
+      const price = (livePrice && livePrice > 0) ? livePrice : (COIN_PRICES[symbol] ?? 1);
       const coinAmount = usdAmount / price;
       const coinIdx = prev.cexBalances.findIndex((c) => c.symbol === symbol);
       if (coinIdx < 0 || prev.cexBalances[coinIdx].balance < coinAmount) return prev;
@@ -197,11 +197,11 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
     });
   }, []);
 
-  const swapCoins = useCallback((fromSymbol: string, toSymbol: string, amount: number): boolean => {
+  const swapCoins = useCallback((fromSymbol: string, toSymbol: string, amount: number, fromLivePrice?: number, toLivePrice?: number): boolean => {
     let success = false;
     setState((prev) => {
-      const fromPrice = COIN_PRICES[fromSymbol] ?? 1;
-      const toPrice = COIN_PRICES[toSymbol] ?? 1;
+      const fromPrice = (fromLivePrice && fromLivePrice > 0) ? fromLivePrice : (COIN_PRICES[fromSymbol] ?? 1);
+      const toPrice = (toLivePrice && toLivePrice > 0) ? toLivePrice : (COIN_PRICES[toSymbol] ?? 1);
       const fromIdx = prev.cexBalances.findIndex((c) => c.symbol === fromSymbol);
       if (fromIdx < 0 || prev.cexBalances[fromIdx].balance < amount) return prev;
       const usdValue = amount * fromPrice;

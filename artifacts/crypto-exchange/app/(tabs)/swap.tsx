@@ -53,7 +53,7 @@ export default function SwapScreen() {
   const handleSwap = () => {
     if (numAmount <= 0) { Alert.alert("Enter Amount"); return; }
     if (!fromBalance || fromBalance.balance < numAmount) { Alert.alert("Insufficient Balance", `Not enough ${fromSymbol}.`); return; }
-    const success = swapCoins(fromSymbol, toSymbol, numAmount);
+    const success = swapCoins(fromSymbol, toSymbol, numAmount, fromPrice, toPrice);
     if (success) {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       Alert.alert("Swap Complete", `${numAmount} ${fromSymbol} → ${toAmount.toFixed(6)} ${toSymbol}`);
@@ -169,7 +169,7 @@ export default function SwapScreen() {
           <Text style={[styles.rateText, { color: colors.foreground }]}>
             {numAmount > 0
               ? `1 ${fromSymbol} = ${rate.toFixed(fromSymbol === "USDT" || fromSymbol === "USDC" ? 6 : 4)} ${toSymbol}`
-              : connected ? "Live rates · Powered by Binance" : "Connecting to Binance..."
+              : connected ? "Live rates · 0.1% fee" : "Connecting to price feed..."
             }
           </Text>
         </View>
@@ -238,6 +238,7 @@ export default function SwapScreen() {
 function CoinPickerModal({ visible, onClose, onSelect, exclude, title }: { visible: boolean; onClose: () => void; onSelect: (s: string) => void; exclude: string; title: string }) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
+  const { getPrice, getTicker } = useLivePrice();
   const [search, setSearch] = useState("");
 
   const filtered = SWAPPABLE.filter((s) => s !== exclude && s.toLowerCase().includes(search.toLowerCase()));
@@ -266,7 +267,10 @@ function CoinPickerModal({ visible, onClose, onSelect, exclude, title }: { visib
         <ScrollView>
           {filtered.map((sym) => {
             const coin = MARKET_DATA.find((c) => c.symbol === sym);
-            const price = COIN_PRICES[sym] ?? 1;
+            const liveP = getPrice(sym);
+            const ticker = getTicker(sym);
+            const price = liveP > 0 ? liveP : (COIN_PRICES[sym] ?? 1);
+            const change24h = ticker ? ticker.change24h : (coin?.change24h ?? 0);
             return (
               <TouchableOpacity key={sym} style={[styles.pickerItem, { borderBottomColor: colors.border }]} onPress={() => { onSelect(sym); setSearch(""); }} activeOpacity={0.7}>
                 {coin ? <CoinLogo logo={coin.logo} color={coin.color} size={42} /> : <View style={{ width: 42 }} />}
@@ -276,11 +280,9 @@ function CoinPickerModal({ visible, onClose, onSelect, exclude, title }: { visib
                 </View>
                 <View style={{ alignItems: "flex-end" }}>
                   <Text style={[styles.pickerItemPrice, { color: colors.foreground }]}>${formatPrice(price)}</Text>
-                  {coin && (
-                    <Text style={[styles.pickerItemChange, { color: coin.change24h >= 0 ? colors.success : colors.destructive }]}>
-                      {coin.change24h >= 0 ? "+" : ""}{coin.change24h.toFixed(2)}%
-                    </Text>
-                  )}
+                  <Text style={[styles.pickerItemChange, { color: change24h >= 0 ? colors.success : colors.destructive }]}>
+                    {change24h >= 0 ? "+" : ""}{change24h.toFixed(2)}%
+                  </Text>
                 </View>
               </TouchableOpacity>
             );

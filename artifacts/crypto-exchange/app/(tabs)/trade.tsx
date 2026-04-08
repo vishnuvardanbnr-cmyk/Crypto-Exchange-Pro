@@ -97,10 +97,10 @@ export default function TradeScreen() {
     if (numAmount <= 0) { Alert.alert("Enter Amount"); return; }
     if (side === "Buy") {
       if (!usdt || usdt.balance < usdTotal + fee) { Alert.alert("Insufficient USDT", `Need $${(usdTotal + fee).toFixed(2)} USDT.`); return; }
-      buyCoin(selectedBase, usdTotal);
+      buyCoin(selectedBase, usdTotal, execPrice);
     } else {
       if (!baseCoin || baseCoin.balance < numAmount) { Alert.alert(`Insufficient ${selectedBase}`); return; }
-      sellCoin(selectedBase, usdTotal);
+      sellCoin(selectedBase, usdTotal, execPrice);
     }
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     Alert.alert("Order Filled", `${side} ${numAmount} ${selectedBase} at $${formatPrice(execPrice)}`);

@@ -15,6 +15,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme } from "@/context/ThemeContext";
 import { useWallet } from "@/context/WalletContext";
 import { COIN_PRICES } from "@/context/WalletContext";
+import { useLivePrice } from "@/context/LivePriceContext";
 
 interface StakeModalProps {
   visible: boolean;
@@ -30,10 +31,12 @@ export default function StakeModal({ visible, onClose, symbol, name, apy, type, 
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const { cexBalances, stakeCoins } = useWallet();
+  const { getPrice } = useLivePrice();
   const [amount, setAmount] = useState("");
 
   const coinBalance = cexBalances.find((c) => c.symbol === symbol);
-  const price = COIN_PRICES[symbol] ?? 1;
+  const liveP = getPrice(symbol);
+  const price = liveP > 0 ? liveP : (COIN_PRICES[symbol] ?? 1);
   const numAmount = parseFloat(amount) || 0;
   const usdValue = numAmount * price;
   const estAnnual = (numAmount * apy) / 100;
