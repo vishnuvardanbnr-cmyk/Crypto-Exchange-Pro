@@ -15,6 +15,7 @@ import { SafeAreaProvider } from "react-native-safe-area-context";
 import { ThemeProvider } from "@/context/ThemeContext";
 import { WalletProvider } from "@/context/WalletContext";
 import { LivePriceProvider } from "@/context/LivePriceContext";
+import { EarnProvider } from "@/context/EarnContext";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 
 SplashScreen.preventAutoHideAsync();
@@ -51,6 +52,7 @@ export default function RootLayout() {
         <ThemeProvider>
           <LivePriceProvider>
             <WalletProvider>
+              <EarnProvider>
               <QueryClientProvider client={queryClient}>
                 <GestureHandlerRootView style={{ flex: 1 }}>
                   <KeyboardProvider>
@@ -58,6 +60,7 @@ export default function RootLayout() {
                   </KeyboardProvider>
                 </GestureHandlerRootView>
               </QueryClientProvider>
+              </EarnProvider>
             </WalletProvider>
           </LivePriceProvider>
         </ThemeProvider>

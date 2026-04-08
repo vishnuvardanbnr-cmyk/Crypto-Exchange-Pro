@@ -21,6 +21,7 @@ const TRACKED_SYMBOLS = [
 ];
 
 let latestTickers: Record<string, TickerData> = {};
+export function getLatestTickers(): Record<string, TickerData> { return latestTickers; }
 let clients = new Set<WebSocket>();
 let fastIntervalId: ReturnType<typeof setInterval> | null = null;
 let slowIntervalId: ReturnType<typeof setInterval> | null = null;
@@ -118,10 +119,6 @@ async function fetchCoinbasePrices() {
   } catch (err) {
     logger.warn({ err }, "Coinbase price fetch failed");
   }
-}
-
-export function getLatestTickers() {
-  return latestTickers;
 }
 
 export function setupPriceWebSocket(server: http.Server) {

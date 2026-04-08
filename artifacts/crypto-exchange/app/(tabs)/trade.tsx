@@ -1,8 +1,9 @@
 import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import { useLocalSearchParams } from "expo-router";
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
+  ActivityIndicator,
   Alert,
   Animated,
   Platform,
@@ -17,7 +18,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme } from "@/context/ThemeContext";
 import { useWallet, COIN_PRICES } from "@/context/WalletContext";
 import { useLivePrice } from "@/context/LivePriceContext";
-import { MARKET_DATA, formatPrice, generateOrderBook } from "@/data/marketData";
+import { MARKET_DATA, formatPrice, OrderBookEntry } from "@/data/marketData";
 import PriceChart from "@/components/PriceChart";
 import CoinLogo from "@/components/CoinLogo";
 
@@ -58,6 +59,11 @@ function LivePriceBadge({ price, isPositive }: { price: number; isPositive: bool
   );
 }
 
+function getApiBase(): string {
+  const domain = process.env["EXPO_PUBLIC_DOMAIN"] ?? "";
+  return domain ? `https://${domain}` : "http://localhost:8080";
+}
+
 export default function TradeScreen() {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
@@ -74,6 +80,8 @@ export default function TradeScreen() {
   const [amount, setAmount] = useState("");
   const [limitPrice, setLimitPrice] = useState("");
   const [chartTab, setChartTab] = useState<"chart" | "book" | "info">("chart");
+  const [orderBook, setOrderBook] = useState<{ bids: OrderBookEntry[]; asks: OrderBookEntry[]; source?: string }>({ bids: [], asks: [] });
+  const obIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const staticCoin = MARKET_DATA.find((c) => c.symbol === selectedBase) ?? MARKET_DATA[0];
   const liveTicker = getTicker(selectedBase);
@@ -83,7 +91,26 @@ export default function TradeScreen() {
   const low24h = liveTicker ? liveTicker.low24h : staticCoin.low24h;
   const volume24h = liveTicker ? liveTicker.quoteVolume24h : staticCoin.volume24h;
 
-  const orderBook = generateOrderBook(marketPrice);
+  const fetchOrderBook = useCallback(async (symbol: string) => {
+    try {
+      const res = await fetch(`${getApiBase()}/api/orderbook/${symbol}`);
+      if (!res.ok) return;
+      const data = await res.json();
+      setOrderBook({ bids: data.bids ?? [], asks: data.asks ?? [], source: data.source });
+    } catch { }
+  }, []);
+
+  useEffect(() => {
+    setOrderBook({ bids: [], asks: [] });
+    fetchOrderBook(selectedBase);
+    if (obIntervalRef.current) clearInterval(obIntervalRef.current);
+    if (chartTab === "book") {
+      obIntervalRef.current = setInterval(() => fetchOrderBook(selectedBase), 2500);
+    }
+    return () => { if (obIntervalRef.current) clearInterval(obIntervalRef.current); };
+  }, [selectedBase, chartTab, fetchOrderBook]);
+
+
   const isPositive = change24h >= 0;
   const usdt = cexBalances.find((c) => c.symbol === "USDT");
   const baseCoin = cexBalances.find((c) => c.symbol === selectedBase);
@@ -189,32 +216,49 @@ export default function TradeScreen() {
           </>
         ) : chartTab === "book" ? (
           <View style={styles.orderBook}>
+            <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 10, paddingBottom: 4 }}>
+              <Text style={[styles.obColText, { color: colors.mutedForeground }]}>Order Book</Text>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+                <View style={[styles.liveDot, { backgroundColor: orderBook.source === "binance" ? "#00C087" : "#F0B90B" }]} />
+                <Text style={[{ fontSize: 10, fontFamily: "Inter_500Medium", color: orderBook.source === "binance" ? "#00C087" : "#F0B90B" }]}>
+                  {orderBook.source === "binance" ? "Binance Liquidity" : orderBook.source === "simulated" ? "Simulated" : "Loading..."}
+                </Text>
+              </View>
+            </View>
             <View style={[styles.obColHeader, { borderBottomColor: colors.border }]}>
               <Text style={[styles.obColText, { color: colors.mutedForeground }]}>Price (USDT)</Text>
               <Text style={[styles.obColText, { color: colors.mutedForeground, textAlign: "center" }]}>Amount ({selectedBase})</Text>
               <Text style={[styles.obColText, { color: colors.mutedForeground, textAlign: "right" }]}>Total</Text>
             </View>
-            {orderBook.asks.slice(0, 7).reverse().map((a, i) => (
-              <View key={`a${i}`} style={styles.obRow}>
-                <View style={[styles.obDepth, { width: `${Math.min(a.total / orderBook.asks[6].total * 100, 100)}%`, backgroundColor: "#FF4B4B18" }]} />
-                <Text style={[styles.obPrice, { color: "#FF4B4B" }]}>{formatPrice(a.price)}</Text>
-                <Text style={[styles.obAmt, { color: colors.foreground }]}>{a.amount.toFixed(4)}</Text>
-                <Text style={[styles.obTotal, { color: colors.mutedForeground }]}>{a.total.toFixed(3)}</Text>
+            {orderBook.asks.length === 0 ? (
+              <View style={{ alignItems: "center", padding: 20 }}>
+                <ActivityIndicator color={colors.primary} />
               </View>
-            ))}
-            <View style={[styles.obMid, { backgroundColor: colors.secondary }]}>
-              <Text style={[styles.obMidPrice, { color: isPositive ? "#00C087" : "#FF4B4B" }]}>${formatPrice(marketPrice)}</Text>
-              <Feather name={isPositive ? "arrow-up" : "arrow-down"} size={13} color={isPositive ? "#00C087" : "#FF4B4B"} />
-              <View style={[styles.liveDot, { backgroundColor: connected ? "#00C087" : "#888" }]} />
-            </View>
-            {orderBook.bids.slice(0, 7).map((b, i) => (
-              <View key={`b${i}`} style={styles.obRow}>
-                <View style={[styles.obDepth, { width: `${Math.min(b.total / orderBook.bids[6].total * 100, 100)}%`, backgroundColor: "#00C08718" }]} />
-                <Text style={[styles.obPrice, { color: "#00C087" }]}>{formatPrice(b.price)}</Text>
-                <Text style={[styles.obAmt, { color: colors.foreground }]}>{b.amount.toFixed(4)}</Text>
-                <Text style={[styles.obTotal, { color: colors.mutedForeground }]}>{b.total.toFixed(3)}</Text>
-              </View>
-            ))}
+            ) : (
+              <>
+                {orderBook.asks.slice(0, 7).reverse().map((a, i) => (
+                  <View key={`a${i}`} style={styles.obRow}>
+                    <View style={[styles.obDepth, { width: `${Math.min(a.total / (orderBook.asks[6]?.total ?? 1) * 100, 100)}%`, backgroundColor: "#FF4B4B18" }]} />
+                    <Text style={[styles.obPrice, { color: "#FF4B4B" }]}>{formatPrice(a.price)}</Text>
+                    <Text style={[styles.obAmt, { color: colors.foreground }]}>{a.amount.toFixed(4)}</Text>
+                    <Text style={[styles.obTotal, { color: colors.mutedForeground }]}>{a.total.toFixed(3)}</Text>
+                  </View>
+                ))}
+                <View style={[styles.obMid, { backgroundColor: colors.secondary }]}>
+                  <Text style={[styles.obMidPrice, { color: isPositive ? "#00C087" : "#FF4B4B" }]}>${formatPrice(marketPrice)}</Text>
+                  <Feather name={isPositive ? "arrow-up" : "arrow-down"} size={13} color={isPositive ? "#00C087" : "#FF4B4B"} />
+                  <View style={[styles.liveDot, { backgroundColor: connected ? "#00C087" : "#888" }]} />
+                </View>
+                {orderBook.bids.slice(0, 7).map((b, i) => (
+                  <View key={`b${i}`} style={styles.obRow}>
+                    <View style={[styles.obDepth, { width: `${Math.min(b.total / (orderBook.bids[6]?.total ?? 1) * 100, 100)}%`, backgroundColor: "#00C08718" }]} />
+                    <Text style={[styles.obPrice, { color: "#00C087" }]}>{formatPrice(b.price)}</Text>
+                    <Text style={[styles.obAmt, { color: colors.foreground }]}>{b.amount.toFixed(4)}</Text>
+                    <Text style={[styles.obTotal, { color: colors.mutedForeground }]}>{b.total.toFixed(3)}</Text>
+                  </View>
+                ))}
+              </>
+            )}
           </View>
         ) : (
           <View style={{ padding: 16, gap: 0 }}>
