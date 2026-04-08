@@ -35,6 +35,38 @@ See the `pnpm-workspace` skill for workspace structure, TypeScript setup, and pa
 - DEX wallet flow: seed phrase generation → verification → activation
 - CEX wallet with 15 initial coin balances
 
+#### Auth System (`context/AuthContext.tsx`, `app/auth.tsx`)
+- Single auth page: shows login or register based on user state toggle
+- Multiple methods: Email/Password, Google, Apple (iOS), Phone+OTP
+- Accounts can link/unlink multiple auth methods from Settings
+- Persisted in AsyncStorage (`cryptox_user_v1`, `cryptox_users_db_v1`)
+
+#### Notifications (`context/NotificationsContext.tsx`, `app/(tabs)/notifications.tsx`)
+- Full notification history with date grouping
+- Types: trade, price, staking, system, security, promo
+- Filter by type, mark all read, delete, clear all
+- Unread badge on bell icon in Markets and Wallet headers
+- Persisted in AsyncStorage (`cryptox_notifications_v1`)
+
+#### Support (Live WebSocket Chat)
+- `app/support.tsx` — create tickets, live chat, view ticket history
+- `artifacts/api-server/src/lib/supportSocket.ts` — WebSocket at `/api/ws/support`
+- `artifacts/api-server/src/routes/support.ts` — REST: create/list/update tickets
+- Real-time typing indicators, message delivery, status changes
+- Admin can join tickets via `?adminKey=cryptox-admin-2024`
+
+#### Settings (`app/settings.tsx`)
+- Profile: edit display name, view join date
+- Notifications: push/price alert toggles
+- Security: 2FA toggle, change password, login history
+- Linked Accounts: link/unlink email, Google, Apple, Phone
+- Preferences: currency picker (10 currencies), language picker (8 languages)
+- Sign out with confirmation
+
+#### Terms & Conditions (`app/terms.tsx`)
+- 15 expandable sections covering all legal topics
+- Links to support from footer
+
 ### API Server (`artifacts/api-server`)
 - Express 5 server at `/api` path (port 8080)
 - **Live price WebSocket** at `/api/ws/prices` — broadcasts live ticker data to connected clients

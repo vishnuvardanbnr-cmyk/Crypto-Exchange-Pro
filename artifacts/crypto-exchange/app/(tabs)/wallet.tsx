@@ -1,5 +1,6 @@
 import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
+import { useRouter } from "expo-router";
 import React, { useState } from "react";
 import {
   Alert,
@@ -16,6 +17,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme } from "@/context/ThemeContext";
 import { useWallet, COIN_PRICES } from "@/context/WalletContext";
 import { useLivePrice } from "@/context/LivePriceContext";
+import { useAuth } from "@/context/AuthContext";
+import { useNotifications } from "@/context/NotificationsContext";
 import CoinLogo from "@/components/CoinLogo";
 import CreateDexWallet from "@/components/CreateDexWallet";
 
@@ -24,6 +27,9 @@ type WalletTab = "CEX" | "DEX";
 export default function WalletScreen() {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
+  const router = useRouter();
+  const { user } = useAuth();
+  const { unreadCount } = useNotifications();
   const {
     cexBalances, dexBalances, transactions, totalCexUsd, totalDexUsd,
     dexCreated, dexAddress, dexSeedPhrase, depositToDex,
@@ -80,8 +86,26 @@ export default function WalletScreen() {
   return (
     <View style={[styles.screen, { backgroundColor: colors.background }]}>
       <View style={[styles.topNav, { paddingTop: topPad, borderBottomColor: colors.border }]}>
-        <Text style={[styles.navTitle, { color: colors.foreground }]}>Wallet</Text>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+          {user ? (
+            <TouchableOpacity onPress={() => router.push("/settings")}>
+              <View style={[styles.avatarCircle, { backgroundColor: colors.primary }]}>
+                <Text style={styles.avatarText}>{(user.displayName ?? "?")[0].toUpperCase()}</Text>
+              </View>
+            </TouchableOpacity>
+          ) : (
+            <TouchableOpacity onPress={() => router.push("/auth")} style={[styles.signInBadge, { backgroundColor: colors.primary }]}>
+              <Feather name="user" size={13} color={colors.primaryForeground} />
+              <Text style={[styles.signInText, { color: colors.primaryForeground }]}>Sign In</Text>
+            </TouchableOpacity>
+          )}
+          <Text style={[styles.navTitle, { color: colors.foreground }]}>Wallet</Text>
+        </View>
         <View style={styles.navActions}>
+          <TouchableOpacity style={[styles.navBtn, { backgroundColor: colors.secondary }]} onPress={() => router.push("/(tabs)/notifications")}>
+            <Feather name="bell" size={16} color={colors.mutedForeground} />
+            {unreadCount > 0 && <View style={[styles.badge, { backgroundColor: "#FF4B4B" }]}><Text style={styles.badgeText}>{unreadCount > 9 ? "9+" : String(unreadCount)}</Text></View>}
+          </TouchableOpacity>
           <TouchableOpacity style={[styles.navBtn, { backgroundColor: colors.secondary }]} onPress={() => setShowDeposit(true)}>
             <Feather name="download" size={16} color={colors.mutedForeground} />
           </TouchableOpacity>
@@ -668,7 +692,7 @@ const styles = StyleSheet.create({
   topNav: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 20, paddingBottom: 12, borderBottomWidth: StyleSheet.hairlineWidth },
   navTitle: { fontSize: 24, fontFamily: "Inter_700Bold" },
   navActions: { flexDirection: "row", gap: 8 },
-  navBtn: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center" },
+  navBtn: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center", position: "relative" },
   tabRow: { flexDirection: "row", borderBottomWidth: StyleSheet.hairlineWidth },
   tabBtn: { flex: 1, paddingVertical: 12, alignItems: "center", borderBottomWidth: 2 },
   tabInner: { flexDirection: "row", alignItems: "center", gap: 6 },
@@ -758,4 +782,10 @@ const styles = StyleSheet.create({
   assetChip: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 14, paddingVertical: 9, borderRadius: 20, borderWidth: 1 },
   chipDot: { width: 8, height: 8, borderRadius: 4 },
   assetChipText: { fontSize: 13, fontFamily: "Inter_600SemiBold" },
+  avatarCircle: { width: 30, height: 30, borderRadius: 15, alignItems: "center", justifyContent: "center" },
+  avatarText: { fontSize: 13, fontFamily: "Inter_700Bold", color: "#fff" },
+  signInBadge: { flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 12 },
+  signInText: { fontSize: 12, fontFamily: "Inter_600SemiBold" },
+  badge: { position: "absolute", top: -3, right: -3, minWidth: 15, height: 15, borderRadius: 8, alignItems: "center", justifyContent: "center", paddingHorizontal: 2 },
+  badgeText: { fontSize: 9, fontFamily: "Inter_700Bold", color: "#fff" },
 });

@@ -31,6 +31,10 @@ function NativeTabLayout() {
         <Icon sf={{ default: "wallet.pass", selected: "wallet.pass.fill" }} />
         <Label>Wallet</Label>
       </NativeTabs.Trigger>
+      <NativeTabs.Trigger name="notifications" style={{ display: "none" }}>
+        <Icon sf={{ default: "bell", selected: "bell.fill" }} />
+        <Label>Alerts</Label>
+      </NativeTabs.Trigger>
     </NativeTabs>
   );
 }
@@ -132,6 +136,14 @@ function ClassicTabLayout() {
             ) : (
               <Feather name="briefcase" size={22} color={color} />
             ),
+        }}
+      />
+      <Tabs.Screen
+        name="notifications"
+        options={{
+          title: "Notifications",
+          tabBarItemStyle: { display: "none" },
+          tabBarIcon: ({ color }) => <Feather name="bell" size={22} color={color} />,
         }}
       />
     </Tabs>

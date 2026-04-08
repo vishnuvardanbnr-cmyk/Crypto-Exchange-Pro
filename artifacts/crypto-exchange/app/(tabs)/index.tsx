@@ -16,6 +16,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme } from "@/context/ThemeContext";
 import { useWallet } from "@/context/WalletContext";
 import { useLivePrice } from "@/context/LivePriceContext";
+import { useNotifications } from "@/context/NotificationsContext";
 import { MARKET_DATA, MarketCoin, formatPrice, formatVolume } from "@/data/marketData";
 import CoinLogo from "@/components/CoinLogo";
 
@@ -73,6 +74,7 @@ export default function MarketsScreen() {
   const router = useRouter();
   const { totalCexUsd, cexBalances } = useWallet();
   const { tickers, connected, getPrice, getChange } = useLivePrice();
+  const { unreadCount } = useNotifications();
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("All");
   const topPad = Platform.OS === "web" ? 67 : insets.top;
@@ -126,8 +128,16 @@ export default function MarketsScreen() {
               {connected ? "Live" : "Connecting..."}
             </Text>
           </View>
-          <TouchableOpacity style={[styles.iconBtn, { backgroundColor: colors.secondary }]}>
+          <TouchableOpacity style={[styles.iconBtn, { backgroundColor: colors.secondary }]} onPress={() => router.push("/(tabs)/notifications")}>
             <Feather name="bell" size={17} color={colors.mutedForeground} />
+            {unreadCount > 0 && (
+              <View style={[styles.badge, { backgroundColor: "#FF4B4B" }]}>
+                <Text style={styles.badgeText}>{unreadCount > 9 ? "9+" : String(unreadCount)}</Text>
+              </View>
+            )}
+          </TouchableOpacity>
+          <TouchableOpacity style={[styles.iconBtn, { backgroundColor: colors.secondary }]} onPress={() => router.push("/settings")}>
+            <Feather name="settings" size={17} color={colors.mutedForeground} />
           </TouchableOpacity>
         </View>
       </View>
@@ -275,7 +285,9 @@ const styles = StyleSheet.create({
   connBadge: { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 20 },
   connDot: { width: 6, height: 6, borderRadius: 3 },
   connText: { fontSize: 11, fontFamily: "Inter_600SemiBold" },
-  iconBtn: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center" },
+  iconBtn: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center", position: "relative" },
+  badge: { position: "absolute", top: -2, right: -2, minWidth: 16, height: 16, borderRadius: 8, alignItems: "center", justifyContent: "center", paddingHorizontal: 3 },
+  badgeText: { fontSize: 9, fontFamily: "Inter_700Bold", color: "#fff" },
   statsRow: { paddingHorizontal: 16, paddingBottom: 12, gap: 10 },
   statChip: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 14, paddingVertical: 10, borderRadius: 12 },
   statChipLabel: { fontSize: 10, fontFamily: "Inter_400Regular" },
