@@ -1,10 +1,11 @@
 import { Feather } from "@expo/vector-icons";
-import { useRouter } from "expo-router";
 import * as Haptics from "expo-haptics";
-import React, { useState } from "react";
+import { useRouter } from "expo-router";
+import React, { useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  Animated,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
@@ -18,252 +19,414 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme } from "@/context/ThemeContext";
 import { useAuth, AuthMethod } from "@/context/AuthContext";
 
-type Mode = "welcome" | "login" | "register" | "phone_otp" | "forgot";
+type Step = "main" | "phone_entry" | "phone_otp" | "forgot";
+
+const DEMO_OTP = "123456";
+
+function InputField({
+  icon,
+  placeholder,
+  value,
+  onChangeText,
+  secureTextEntry,
+  keyboardType,
+  autoCapitalize,
+  maxLength,
+  rightElement,
+  autoFocus,
+}: {
+  icon: string;
+  placeholder: string;
+  value: string;
+  onChangeText: (t: string) => void;
+  secureTextEntry?: boolean;
+  keyboardType?: any;
+  autoCapitalize?: any;
+  maxLength?: number;
+  rightElement?: React.ReactNode;
+  autoFocus?: boolean;
+}) {
+  const { colors } = useTheme();
+  return (
+    <View style={[styles.inputWrap, { backgroundColor: colors.secondary, borderColor: colors.border }]}>
+      <Feather name={icon as any} size={17} color={colors.mutedForeground} style={{ marginRight: 10 }} />
+      <TextInput
+        style={[styles.inputText, { color: colors.foreground, flex: 1 }]}
+        placeholder={placeholder}
+        placeholderTextColor={colors.mutedForeground}
+        value={value}
+        onChangeText={onChangeText}
+        secureTextEntry={secureTextEntry}
+        keyboardType={keyboardType ?? "default"}
+        autoCapitalize={autoCapitalize ?? "sentences"}
+        maxLength={maxLength}
+        autoFocus={autoFocus}
+        autoCorrect={false}
+      />
+      {rightElement}
+    </View>
+  );
+}
 
 export default function AuthScreen() {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { login, register, checkEmailExists, isLoggedIn } = useAuth();
+  const { login, register, isLoggedIn } = useAuth();
 
-  const [mode, setMode] = useState<Mode>("welcome");
+  const [isLogin, setIsLogin] = useState(true);
+  const [step, setStep] = useState<Step>("main");
+  const [loading, setLoading] = useState(false);
+
+  const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
-  const [displayName, setDisplayName] = useState("");
+  const [confirmPw, setConfirmPw] = useState("");
+  const [showPw, setShowPw] = useState(false);
   const [phone, setPhone] = useState("");
   const [otp, setOtp] = useState("");
-  const [sentOtp] = useState("123456");
-  const [showPassword, setShowPassword] = useState(false);
-  const [loading, setLoading] = useState(false);
-  const [isLogin, setIsLogin] = useState(true);
+  const [forgotEmail, setForgotEmail] = useState("");
+
+  const slideAnim = useRef(new Animated.Value(isLogin ? 0 : 1)).current;
 
   if (isLoggedIn) {
     router.replace("/(tabs)");
     return null;
   }
 
+  const switchTab = (toLogin: boolean) => {
+    setIsLogin(toLogin);
+    Animated.spring(slideAnim, { toValue: toLogin ? 0 : 1, useNativeDriver: false, tension: 200, friction: 20 }).start();
+    Haptics.selectionAsync();
+  };
+
   const handleEmailAuth = async () => {
+    if (!email.trim()) { Alert.alert("Required", "Please enter your email address."); return; }
+    if (!password) { Alert.alert("Required", "Please enter your password."); return; }
+    if (!isLogin && !name.trim()) { Alert.alert("Required", "Please enter your full name."); return; }
+    if (!isLogin && password !== confirmPw) { Alert.alert("Passwords don't match", "Please make sure both passwords are identical."); return; }
+    if (!isLogin && password.length < 6) { Alert.alert("Weak password", "Password must be at least 6 characters."); return; }
+
     setLoading(true);
     try {
       if (isLogin) {
-        await login("email", { email, password });
-        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-        router.replace("/(tabs)");
+        await login("email", { email: email.trim(), password });
       } else {
-        if (password !== confirmPassword) throw new Error("Passwords do not match");
-        if (!displayName.trim()) throw new Error("Please enter your name");
-        await register("email", { email, password, displayName });
-        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-        router.replace("/(tabs)");
+        await register("email", { email: email.trim(), password, displayName: name.trim() });
       }
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      router.replace("/(tabs)");
     } catch (err: any) {
-      Alert.alert("Error", err?.message ?? "Authentication failed");
+      Alert.alert("Authentication Failed", err?.message ?? "Please try again.");
     } finally {
       setLoading(false);
     }
   };
 
-  const handleSocialAuth = async (method: "google" | "apple") => {
+  const handleGoogle = async () => {
     setLoading(true);
     try {
-      const fakeToken = `${method}_${Date.now()}`;
+      const token = `google_${Date.now()}`;
       if (isLogin) {
-        try {
-          await login(method, { [method === "google" ? "googleToken" : "appleToken"]: fakeToken });
-        } catch {
-          await register(method, {
-            displayName: method === "google" ? "Google User" : "Apple User",
-            email: `user_${Date.now()}@${method}.com`,
-            [method === "google" ? "googleToken" : "appleToken"]: fakeToken,
-          });
-        }
+        try { await login("google", { googleToken: token }); }
+        catch { await register("google", { displayName: "Google User", email: `guser_${Date.now()}@gmail.com`, googleToken: token }); }
       } else {
-        await register(method, {
-          displayName: method === "google" ? "Google User" : "Apple User",
-          email: `user_${Date.now()}@${method}.com`,
-          [method === "google" ? "googleToken" : "appleToken"]: fakeToken,
-        });
+        await register("google", { displayName: "Google User", email: `guser_${Date.now()}@gmail.com`, googleToken: token });
       }
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       router.replace("/(tabs)");
     } catch (err: any) {
-      Alert.alert("Error", err?.message ?? "Authentication failed");
+      Alert.alert("Google Auth Failed", err?.message ?? "Please try again.");
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleApple = async () => {
+    setLoading(true);
+    try {
+      const token = `apple_${Date.now()}`;
+      if (isLogin) {
+        try { await login("apple", { appleToken: token }); }
+        catch { await register("apple", { displayName: "Apple User", email: `auser_${Date.now()}@icloud.com`, appleToken: token }); }
+      } else {
+        await register("apple", { displayName: "Apple User", email: `auser_${Date.now()}@icloud.com`, appleToken: token });
+      }
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      router.replace("/(tabs)");
+    } catch (err: any) {
+      Alert.alert("Apple Auth Failed", err?.message ?? "Please try again.");
     } finally {
       setLoading(false);
     }
   };
 
   const handlePhoneSend = () => {
-    if (!phone || phone.length < 7) { Alert.alert("Invalid phone number"); return; }
-    Alert.alert("OTP Sent", `A 6-digit code has been sent to ${phone}.\n\nDemo code: ${sentOtp}`);
-    setMode("phone_otp");
+    const digits = phone.replace(/\D/g, "");
+    if (digits.length < 7) { Alert.alert("Invalid Number", "Please enter a valid phone number."); return; }
+    Alert.alert("Code Sent", `A verification code has been sent to ${phone}.\n\n🔑 Demo code: ${DEMO_OTP}`, [{ text: "OK", onPress: () => setStep("phone_otp") }]);
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
   };
 
   const handleOtpVerify = async () => {
-    if (otp !== sentOtp) { Alert.alert("Invalid OTP", "The code you entered is incorrect."); return; }
+    if (otp.length < 6) { Alert.alert("Invalid Code", "Please enter the 6-digit code."); return; }
+    if (otp !== DEMO_OTP) { Alert.alert("Wrong Code", "The code you entered is incorrect. Try: " + DEMO_OTP); return; }
     setLoading(true);
     try {
       if (isLogin) {
-        try {
-          await login("phone", { phone });
-        } catch {
-          await register("phone", { phone, displayName: `+${phone.replace(/\D/g, "")}` });
-        }
+        try { await login("phone", { phone }); }
+        catch { await register("phone", { phone, displayName: `User_${phone.slice(-4)}` }); }
       } else {
         await register("phone", { phone, displayName: `User_${phone.slice(-4)}` });
       }
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       router.replace("/(tabs)");
     } catch (err: any) {
-      Alert.alert("Error", err?.message ?? "Verification failed");
+      Alert.alert("Verification Failed", err?.message ?? "Please try again.");
     } finally {
       setLoading(false);
     }
   };
 
-  const bg = colors.background;
-  const inp = [styles.input, { color: colors.foreground, backgroundColor: colors.secondary, borderColor: colors.border }];
-  const lbl = [styles.label, { color: colors.mutedForeground }];
+  const handleForgotSubmit = () => {
+    if (!forgotEmail.trim()) { Alert.alert("Required", "Please enter your email."); return; }
+    Alert.alert("Reset Link Sent", `A password reset link has been sent to ${forgotEmail}.\n\n(Demo — no actual email sent)`, [{ text: "Back to Sign In", onPress: () => setStep("main") }]);
+  };
 
-  if (mode === "phone_otp") {
+  const primary = colors.primary;
+  const topPad = Platform.OS === "web" ? 20 : insets.top + 8;
+  const botPad = insets.bottom + 24;
+
+  if (step === "phone_entry") {
     return (
-      <View style={[styles.screen, { backgroundColor: bg, paddingTop: insets.top + 20, paddingBottom: insets.bottom + 20 }]}>
-        <TouchableOpacity onPress={() => setMode("welcome")} style={styles.back}>
-          <Feather name="arrow-left" size={22} color={colors.foreground} />
-        </TouchableOpacity>
-        <View style={styles.center}>
-          <View style={[styles.iconCircle, { backgroundColor: colors.primary + "20" }]}>
-            <Feather name="smartphone" size={32} color={colors.primary} />
+      <KeyboardAvoidingView style={[styles.screen, { backgroundColor: colors.background }]} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+        <View style={{ paddingTop: topPad, paddingHorizontal: 24, paddingBottom: botPad, flex: 1 }}>
+          <TouchableOpacity onPress={() => setStep("main")} style={styles.backBtn}>
+            <Feather name="arrow-left" size={22} color={colors.foreground} />
+          </TouchableOpacity>
+          <View style={styles.stepIcon}>
+            <View style={[styles.bigIconCircle, { backgroundColor: primary + "15" }]}>
+              <Feather name="smartphone" size={36} color={primary} />
+            </View>
           </View>
-          <Text style={[styles.heading, { color: colors.foreground }]}>Enter OTP</Text>
-          <Text style={[styles.sub, { color: colors.mutedForeground }]}>6-digit code sent to {phone}</Text>
-          <TextInput style={[inp, styles.otpInput]} value={otp} onChangeText={setOtp} keyboardType="number-pad" maxLength={6} placeholder="000000" placeholderTextColor={colors.mutedForeground} textAlign="center" />
-          <TouchableOpacity style={[styles.primaryBtn, { backgroundColor: colors.primary }]} onPress={handleOtpVerify} disabled={loading} activeOpacity={0.85}>
-            {loading ? <ActivityIndicator color={colors.primaryForeground} /> : <Text style={[styles.primaryBtnText, { color: colors.primaryForeground }]}>Verify</Text>}
-          </TouchableOpacity>
-          <TouchableOpacity onPress={() => Alert.alert("Resend", `Demo OTP: ${sentOtp}`)}>
-            <Text style={[styles.linkText, { color: colors.primary }]}>Resend code</Text>
-          </TouchableOpacity>
+          <Text style={[styles.stepTitle, { color: colors.foreground }]}>Phone Number</Text>
+          <Text style={[styles.stepSub, { color: colors.mutedForeground }]}>
+            We'll send a 6-digit verification code to your number.
+          </Text>
+          <View style={{ marginTop: 28, gap: 14 }}>
+            <InputField icon="phone" placeholder="+1 (555) 000-0000" value={phone} onChangeText={setPhone} keyboardType="phone-pad" autoCapitalize="none" autoFocus />
+            <TouchableOpacity style={[styles.primaryBtn, { backgroundColor: primary }]} onPress={handlePhoneSend} activeOpacity={0.85}>
+              <Text style={[styles.primaryBtnText, { color: colors.primaryForeground }]}>Send Code</Text>
+            </TouchableOpacity>
+          </View>
         </View>
-      </View>
+      </KeyboardAvoidingView>
     );
   }
 
-  if (mode === "forgot") {
+  if (step === "phone_otp") {
     return (
-      <View style={[styles.screen, { backgroundColor: bg, paddingTop: insets.top + 20, paddingBottom: insets.bottom + 20 }]}>
-        <TouchableOpacity onPress={() => setMode("login")} style={styles.back}>
-          <Feather name="arrow-left" size={22} color={colors.foreground} />
-        </TouchableOpacity>
-        <View style={styles.center}>
-          <View style={[styles.iconCircle, { backgroundColor: colors.primary + "20" }]}>
-            <Feather name="mail" size={32} color={colors.primary} />
+      <KeyboardAvoidingView style={[styles.screen, { backgroundColor: colors.background }]} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+        <View style={{ paddingTop: topPad, paddingHorizontal: 24, paddingBottom: botPad, flex: 1 }}>
+          <TouchableOpacity onPress={() => setStep("phone_entry")} style={styles.backBtn}>
+            <Feather name="arrow-left" size={22} color={colors.foreground} />
+          </TouchableOpacity>
+          <View style={styles.stepIcon}>
+            <View style={[styles.bigIconCircle, { backgroundColor: "#00C087" + "15" }]}>
+              <Feather name="message-square" size={36} color="#00C087" />
+            </View>
           </View>
-          <Text style={[styles.heading, { color: colors.foreground }]}>Reset Password</Text>
-          <Text style={[styles.sub, { color: colors.mutedForeground }]}>We'll send a reset link to your email.</Text>
-          <TextInput style={inp} value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" placeholder="Email address" placeholderTextColor={colors.mutedForeground} />
-          <TouchableOpacity style={[styles.primaryBtn, { backgroundColor: colors.primary }]} onPress={() => { Alert.alert("Link Sent", `Password reset link sent to ${email}\n\n(Demo — no actual email sent)`); setMode("login"); }} activeOpacity={0.85}>
-            <Text style={[styles.primaryBtnText, { color: colors.primaryForeground }]}>Send Reset Link</Text>
+          <Text style={[styles.stepTitle, { color: colors.foreground }]}>Enter Code</Text>
+          <Text style={[styles.stepSub, { color: colors.mutedForeground }]}>
+            Enter the 6-digit code sent to{"\n"}<Text style={{ color: colors.foreground, fontFamily: "Inter_600SemiBold" }}>{phone}</Text>
+          </Text>
+          <View style={[styles.otpContainer, { backgroundColor: colors.secondary, borderColor: colors.border }]}>
+            <TextInput
+              style={[styles.otpInput, { color: colors.foreground }]}
+              value={otp}
+              onChangeText={setOtp}
+              keyboardType="number-pad"
+              maxLength={6}
+              placeholder="• • • • • •"
+              placeholderTextColor={colors.mutedForeground}
+              textAlign="center"
+              autoFocus
+            />
+          </View>
+          <TouchableOpacity style={[styles.primaryBtn, { backgroundColor: primary, marginTop: 24 }]} onPress={handleOtpVerify} disabled={loading} activeOpacity={0.85}>
+            {loading ? <ActivityIndicator color={colors.primaryForeground} /> : <Text style={[styles.primaryBtnText, { color: colors.primaryForeground }]}>Verify & Continue</Text>}
+          </TouchableOpacity>
+          <TouchableOpacity style={{ alignItems: "center", marginTop: 18 }} onPress={() => { Alert.alert("Code Resent", `Demo OTP: ${DEMO_OTP}`); }}>
+            <Text style={[styles.linkText, { color: primary }]}>Resend code</Text>
           </TouchableOpacity>
         </View>
-      </View>
+      </KeyboardAvoidingView>
     );
   }
+
+  if (step === "forgot") {
+    return (
+      <KeyboardAvoidingView style={[styles.screen, { backgroundColor: colors.background }]} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+        <View style={{ paddingTop: topPad, paddingHorizontal: 24, paddingBottom: botPad, flex: 1 }}>
+          <TouchableOpacity onPress={() => setStep("main")} style={styles.backBtn}>
+            <Feather name="arrow-left" size={22} color={colors.foreground} />
+          </TouchableOpacity>
+          <View style={styles.stepIcon}>
+            <View style={[styles.bigIconCircle, { backgroundColor: "#628EEA" + "15" }]}>
+              <Feather name="lock" size={36} color="#628EEA" />
+            </View>
+          </View>
+          <Text style={[styles.stepTitle, { color: colors.foreground }]}>Reset Password</Text>
+          <Text style={[styles.stepSub, { color: colors.mutedForeground }]}>
+            Enter the email address associated with your account and we'll send a reset link.
+          </Text>
+          <View style={{ marginTop: 28, gap: 14 }}>
+            <InputField icon="mail" placeholder="Email address" value={forgotEmail} onChangeText={setForgotEmail} keyboardType="email-address" autoCapitalize="none" autoFocus />
+            <TouchableOpacity style={[styles.primaryBtn, { backgroundColor: primary }]} onPress={handleForgotSubmit} activeOpacity={0.85}>
+              <Text style={[styles.primaryBtnText, { color: colors.primaryForeground }]}>Send Reset Link</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      </KeyboardAvoidingView>
+    );
+  }
+
+  const tabX = slideAnim.interpolate({ inputRange: [0, 1], outputRange: ["0%", "50%"] });
 
   return (
-    <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-      <ScrollView style={[styles.screen, { backgroundColor: bg }]} contentContainerStyle={{ paddingTop: insets.top + 16, paddingBottom: insets.bottom + 32, paddingHorizontal: 24 }} keyboardShouldPersistTaps="handled">
-        <View style={styles.logoRow}>
-          <View style={[styles.logoCircle, { backgroundColor: colors.primary }]}>
-            <Text style={styles.logoText}>CX</Text>
+    <KeyboardAvoidingView style={[styles.screen, { backgroundColor: colors.background }]} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+      <ScrollView
+        contentContainerStyle={{ paddingTop: topPad, paddingBottom: botPad, paddingHorizontal: 24 }}
+        keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
+      >
+        <View style={styles.brandRow}>
+          <View style={[styles.brandLogo, { backgroundColor: primary }]}>
+            <Text style={styles.brandLogoText}>CX</Text>
           </View>
           <View>
-            <Text style={[styles.logoTitle, { color: colors.foreground }]}>CryptoX</Text>
-            <Text style={[styles.logoSub, { color: colors.mutedForeground }]}>Professional Exchange</Text>
+            <Text style={[styles.brandName, { color: colors.foreground }]}>CryptoX</Text>
+            <Text style={[styles.brandTagline, { color: colors.mutedForeground }]}>Professional Exchange</Text>
           </View>
         </View>
 
-        <View style={[styles.toggleRow, { backgroundColor: colors.secondary }]}>
-          <TouchableOpacity style={[styles.toggleBtn, { backgroundColor: isLogin ? colors.card : "transparent" }]} onPress={() => setIsLogin(true)} activeOpacity={0.85}>
-            <Text style={[styles.toggleText, { color: isLogin ? colors.foreground : colors.mutedForeground }]}>Sign In</Text>
+        <Text style={[styles.pageTitle, { color: colors.foreground }]}>
+          {isLogin ? "Welcome back" : "Create account"}
+        </Text>
+        <Text style={[styles.pageSub, { color: colors.mutedForeground }]}>
+          {isLogin ? "Sign in to continue trading" : "Join millions of traders worldwide"}
+        </Text>
+
+        <View style={[styles.tabContainer, { backgroundColor: colors.secondary }]}>
+          <Animated.View style={[styles.tabIndicator, { backgroundColor: colors.card, left: tabX }]} />
+          <TouchableOpacity style={styles.tabBtn} onPress={() => switchTab(true)} activeOpacity={0.8}>
+            <Text style={[styles.tabText, { color: isLogin ? colors.foreground : colors.mutedForeground }]}>Sign In</Text>
           </TouchableOpacity>
-          <TouchableOpacity style={[styles.toggleBtn, { backgroundColor: !isLogin ? colors.card : "transparent" }]} onPress={() => setIsLogin(false)} activeOpacity={0.85}>
-            <Text style={[styles.toggleText, { color: !isLogin ? colors.foreground : colors.mutedForeground }]}>Register</Text>
+          <TouchableOpacity style={styles.tabBtn} onPress={() => switchTab(false)} activeOpacity={0.8}>
+            <Text style={[styles.tabText, { color: !isLogin ? colors.foreground : colors.mutedForeground }]}>Register</Text>
           </TouchableOpacity>
         </View>
 
-        <View style={{ gap: 12, marginTop: 8 }}>
+        <View style={{ gap: 14, marginTop: 8 }}>
           {!isLogin && (
-            <>
-              <Text style={lbl}>Full Name</Text>
-              <TextInput style={inp} value={displayName} onChangeText={setDisplayName} placeholder="Your full name" placeholderTextColor={colors.mutedForeground} autoCapitalize="words" />
-            </>
+            <View style={{ gap: 6 }}>
+              <Text style={[styles.fieldLabel, { color: colors.mutedForeground }]}>Full Name</Text>
+              <InputField icon="user" placeholder="Your full name" value={name} onChangeText={setName} autoCapitalize="words" />
+            </View>
           )}
-          <Text style={lbl}>Email Address</Text>
-          <TextInput style={inp} value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" placeholder="you@example.com" placeholderTextColor={colors.mutedForeground} />
-          <Text style={lbl}>Password</Text>
-          <View style={[inp, { flexDirection: "row", alignItems: "center" }]}>
-            <TextInput style={{ flex: 1, fontSize: 15, fontFamily: "Inter_400Regular", color: colors.foreground }} value={password} onChangeText={setPassword} secureTextEntry={!showPassword} placeholder={isLogin ? "Your password" : "Min. 6 characters"} placeholderTextColor={colors.mutedForeground} />
-            <TouchableOpacity onPress={() => setShowPassword(!showPassword)}>
-              <Feather name={showPassword ? "eye-off" : "eye"} size={18} color={colors.mutedForeground} />
-            </TouchableOpacity>
+
+          <View style={{ gap: 6 }}>
+            <Text style={[styles.fieldLabel, { color: colors.mutedForeground }]}>Email Address</Text>
+            <InputField icon="mail" placeholder="you@example.com" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" />
           </View>
+
+          <View style={{ gap: 6 }}>
+            <Text style={[styles.fieldLabel, { color: colors.mutedForeground }]}>Password</Text>
+            <InputField
+              icon="lock"
+              placeholder={isLogin ? "Enter your password" : "Minimum 6 characters"}
+              value={password}
+              onChangeText={setPassword}
+              secureTextEntry={!showPw}
+              autoCapitalize="none"
+              rightElement={
+                <TouchableOpacity onPress={() => setShowPw(!showPw)} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                  <Feather name={showPw ? "eye-off" : "eye"} size={17} color={colors.mutedForeground} />
+                </TouchableOpacity>
+              }
+            />
+          </View>
+
           {!isLogin && (
-            <>
-              <Text style={lbl}>Confirm Password</Text>
-              <TextInput style={inp} value={confirmPassword} onChangeText={setConfirmPassword} secureTextEntry={!showPassword} placeholder="Re-enter password" placeholderTextColor={colors.mutedForeground} />
-            </>
+            <View style={{ gap: 6 }}>
+              <Text style={[styles.fieldLabel, { color: colors.mutedForeground }]}>Confirm Password</Text>
+              <InputField
+                icon="lock"
+                placeholder="Re-enter your password"
+                value={confirmPw}
+                onChangeText={setConfirmPw}
+                secureTextEntry={!showPw}
+                autoCapitalize="none"
+              />
+            </View>
           )}
+
           {isLogin && (
-            <TouchableOpacity onPress={() => setMode("forgot")}>
-              <Text style={[styles.linkText, { color: colors.primary, textAlign: "right" }]}>Forgot password?</Text>
+            <TouchableOpacity onPress={() => setStep("forgot")} style={{ alignSelf: "flex-end" }}>
+              <Text style={[styles.linkText, { color: primary }]}>Forgot password?</Text>
             </TouchableOpacity>
           )}
-          <TouchableOpacity style={[styles.primaryBtn, { backgroundColor: colors.primary }]} onPress={handleEmailAuth} disabled={loading} activeOpacity={0.85}>
-            {loading ? <ActivityIndicator color={colors.primaryForeground} /> : <Text style={[styles.primaryBtnText, { color: colors.primaryForeground }]}>{isLogin ? "Sign In" : "Create Account"}</Text>}
+
+          <TouchableOpacity style={[styles.primaryBtn, { backgroundColor: primary, marginTop: 4 }]} onPress={handleEmailAuth} disabled={loading} activeOpacity={0.85}>
+            {loading ? (
+              <ActivityIndicator color={colors.primaryForeground} />
+            ) : (
+              <Text style={[styles.primaryBtnText, { color: colors.primaryForeground }]}>
+                {isLogin ? "Sign In" : "Create Account"}
+              </Text>
+            )}
           </TouchableOpacity>
         </View>
 
-        <View style={styles.dividerRow}>
-          <View style={[styles.divider, { backgroundColor: colors.border }]} />
-          <Text style={[styles.dividerText, { color: colors.mutedForeground }]}>or continue with</Text>
-          <View style={[styles.divider, { backgroundColor: colors.border }]} />
+        <View style={styles.orRow}>
+          <View style={[styles.orLine, { backgroundColor: colors.border }]} />
+          <Text style={[styles.orText, { color: colors.mutedForeground }]}>or continue with</Text>
+          <View style={[styles.orLine, { backgroundColor: colors.border }]} />
         </View>
 
         <View style={{ gap: 10 }}>
-          <TouchableOpacity style={[styles.socialBtn, { backgroundColor: colors.card, borderColor: colors.border }]} onPress={() => handleSocialAuth("google")} activeOpacity={0.85}>
-            <Text style={styles.googleG}>G</Text>
+          <TouchableOpacity style={[styles.socialBtn, { backgroundColor: colors.card, borderColor: colors.border }]} onPress={handleGoogle} activeOpacity={0.85}>
+            <View style={styles.googleIcon}>
+              <Text style={styles.googleG}>G</Text>
+            </View>
             <Text style={[styles.socialBtnText, { color: colors.foreground }]}>Continue with Google</Text>
+            <Feather name="chevron-right" size={16} color={colors.mutedForeground} />
           </TouchableOpacity>
+
           {Platform.OS === "ios" && (
-            <TouchableOpacity style={[styles.socialBtn, { backgroundColor: colors.card, borderColor: colors.border }]} onPress={() => handleSocialAuth("apple")} activeOpacity={0.85}>
-              <Feather name="smartphone" size={20} color={colors.foreground} />
+            <TouchableOpacity style={[styles.socialBtn, { backgroundColor: colors.card, borderColor: colors.border }]} onPress={handleApple} activeOpacity={0.85}>
+              <View style={[styles.socialIconBox, { backgroundColor: colors.foreground }]}>
+                <Text style={[styles.appleA, { color: colors.background }]}></Text>
+              </View>
               <Text style={[styles.socialBtnText, { color: colors.foreground }]}>Continue with Apple</Text>
+              <Feather name="chevron-right" size={16} color={colors.mutedForeground} />
             </TouchableOpacity>
           )}
-          <TouchableOpacity style={[styles.socialBtn, { backgroundColor: colors.card, borderColor: colors.border }]} onPress={() => { setMode("phone_otp"); handlePhoneSend(); }} activeOpacity={0.85}>
-            <Feather name="phone" size={20} color={colors.primary} />
-            <TextInput
-              style={{ flex: 1, fontSize: 14, fontFamily: "Inter_400Regular", color: colors.foreground }}
-              value={phone}
-              onChangeText={setPhone}
-              placeholder="Phone number"
-              placeholderTextColor={colors.mutedForeground}
-              keyboardType="phone-pad"
-              onSubmitEditing={handlePhoneSend}
-            />
-            <TouchableOpacity onPress={handlePhoneSend} style={[styles.sendOtpBtn, { backgroundColor: colors.primary }]}>
-              <Text style={[{ fontSize: 11, fontFamily: "Inter_600SemiBold", color: colors.primaryForeground }]}>Send OTP</Text>
-            </TouchableOpacity>
+
+          <TouchableOpacity style={[styles.socialBtn, { backgroundColor: colors.card, borderColor: colors.border }]} onPress={() => setStep("phone_entry")} activeOpacity={0.85}>
+            <View style={[styles.socialIconBox, { backgroundColor: primary + "15" }]}>
+              <Feather name="phone" size={16} color={primary} />
+            </View>
+            <Text style={[styles.socialBtnText, { color: colors.foreground }]}>Continue with Phone</Text>
+            <Feather name="chevron-right" size={16} color={colors.mutedForeground} />
           </TouchableOpacity>
         </View>
 
-        <Text style={[styles.termsNote, { color: colors.mutedForeground }]}>
-          By {isLogin ? "signing in" : "creating an account"}, you agree to our{" "}
-          <Text style={{ color: colors.primary }} onPress={() => router.push("/terms")}>Terms & Conditions</Text>
+        <Text style={[styles.termsText, { color: colors.mutedForeground }]}>
+          By {isLogin ? "signing in" : "registering"} you agree to our{" "}
+          <Text style={{ color: primary }} onPress={() => router.push("/terms")}>Terms & Conditions</Text>
           {" "}and{" "}
-          <Text style={{ color: colors.primary }} onPress={() => router.push("/terms")}>Privacy Policy</Text>.
+          <Text style={{ color: primary }} onPress={() => router.push("/terms")}>Privacy Policy</Text>.
         </Text>
       </ScrollView>
     </KeyboardAvoidingView>
@@ -272,31 +435,38 @@ export default function AuthScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  back: { padding: 8, marginLeft: 16 },
-  center: { flex: 1, padding: 24, gap: 16, alignItems: "center" },
-  logoRow: { flexDirection: "row", alignItems: "center", gap: 12, marginBottom: 28 },
-  logoCircle: { width: 48, height: 48, borderRadius: 14, alignItems: "center", justifyContent: "center" },
-  logoText: { fontSize: 18, fontFamily: "Inter_700Bold", color: "#fff" },
-  logoTitle: { fontSize: 22, fontFamily: "Inter_700Bold" },
-  logoSub: { fontSize: 12, fontFamily: "Inter_400Regular" },
-  toggleRow: { flexDirection: "row", borderRadius: 12, padding: 4, marginBottom: 16 },
-  toggleBtn: { flex: 1, paddingVertical: 10, borderRadius: 10, alignItems: "center" },
-  toggleText: { fontSize: 14, fontFamily: "Inter_600SemiBold" },
-  label: { fontSize: 12, fontFamily: "Inter_500Medium" },
-  input: { fontSize: 15, fontFamily: "Inter_400Regular", padding: 14, borderRadius: 12, borderWidth: StyleSheet.hairlineWidth },
-  otpInput: { fontSize: 28, fontFamily: "Inter_700Bold", letterSpacing: 12, width: 200 },
-  primaryBtn: { height: 52, borderRadius: 14, alignItems: "center", justifyContent: "center", marginTop: 4 },
+  backBtn: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center", marginBottom: 8 },
+  brandRow: { flexDirection: "row", alignItems: "center", gap: 12, marginBottom: 28 },
+  brandLogo: { width: 46, height: 46, borderRadius: 13, alignItems: "center", justifyContent: "center" },
+  brandLogoText: { fontSize: 17, fontFamily: "Inter_700Bold", color: "#fff" },
+  brandName: { fontSize: 20, fontFamily: "Inter_700Bold" },
+  brandTagline: { fontSize: 12, fontFamily: "Inter_400Regular" },
+  pageTitle: { fontSize: 28, fontFamily: "Inter_700Bold", marginBottom: 4 },
+  pageSub: { fontSize: 14, fontFamily: "Inter_400Regular", marginBottom: 28 },
+  tabContainer: { flexDirection: "row", borderRadius: 14, padding: 4, position: "relative", marginBottom: 24 },
+  tabIndicator: { position: "absolute", top: 4, bottom: 4, width: "50%", borderRadius: 11, shadowColor: "#000", shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.08, shadowRadius: 4, elevation: 2 },
+  tabBtn: { flex: 1, paddingVertical: 11, alignItems: "center", zIndex: 1 },
+  tabText: { fontSize: 14, fontFamily: "Inter_600SemiBold" },
+  fieldLabel: { fontSize: 12, fontFamily: "Inter_500Medium", marginLeft: 2 },
+  inputWrap: { flexDirection: "row", alignItems: "center", paddingHorizontal: 14, paddingVertical: 14, borderRadius: 13, borderWidth: StyleSheet.hairlineWidth },
+  inputText: { fontSize: 15, fontFamily: "Inter_400Regular" },
+  primaryBtn: { height: 54, borderRadius: 14, alignItems: "center", justifyContent: "center" },
   primaryBtnText: { fontSize: 16, fontFamily: "Inter_700Bold" },
   linkText: { fontSize: 13, fontFamily: "Inter_500Medium" },
-  dividerRow: { flexDirection: "row", alignItems: "center", gap: 12, marginVertical: 20 },
-  divider: { flex: 1, height: StyleSheet.hairlineWidth },
-  dividerText: { fontSize: 12, fontFamily: "Inter_400Regular" },
-  socialBtn: { flexDirection: "row", alignItems: "center", gap: 10, padding: 14, borderRadius: 12, borderWidth: StyleSheet.hairlineWidth },
+  orRow: { flexDirection: "row", alignItems: "center", gap: 12, marginVertical: 22 },
+  orLine: { flex: 1, height: StyleSheet.hairlineWidth },
+  orText: { fontSize: 12, fontFamily: "Inter_400Regular" },
+  socialBtn: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, paddingVertical: 14, borderRadius: 14, borderWidth: StyleSheet.hairlineWidth },
+  googleIcon: { width: 30, height: 30, borderRadius: 15, backgroundColor: "#fff", alignItems: "center", justifyContent: "center", shadowColor: "#000", shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.1, shadowRadius: 2, elevation: 1 },
+  googleG: { fontSize: 17, fontFamily: "Inter_700Bold", color: "#4285F4" },
+  socialIconBox: { width: 30, height: 30, borderRadius: 8, alignItems: "center", justifyContent: "center" },
+  appleA: { fontSize: 17, fontFamily: "Inter_700Bold" },
   socialBtnText: { flex: 1, fontSize: 14, fontFamily: "Inter_500Medium" },
-  googleG: { width: 20, fontSize: 16, fontFamily: "Inter_700Bold", color: "#4285F4", textAlign: "center" },
-  sendOtpBtn: { paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8 },
-  iconCircle: { width: 80, height: 80, borderRadius: 40, alignItems: "center", justifyContent: "center", marginBottom: 8 },
-  heading: { fontSize: 24, fontFamily: "Inter_700Bold", textAlign: "center" },
-  sub: { fontSize: 14, fontFamily: "Inter_400Regular", textAlign: "center", marginBottom: 8 },
-  termsNote: { fontSize: 11, fontFamily: "Inter_400Regular", textAlign: "center", marginTop: 20, lineHeight: 18 },
+  termsText: { fontSize: 11, fontFamily: "Inter_400Regular", textAlign: "center", marginTop: 24, lineHeight: 18 },
+  stepIcon: { alignItems: "center", marginTop: 24, marginBottom: 24 },
+  bigIconCircle: { width: 88, height: 88, borderRadius: 28, alignItems: "center", justifyContent: "center" },
+  stepTitle: { fontSize: 26, fontFamily: "Inter_700Bold", textAlign: "center", marginBottom: 8 },
+  stepSub: { fontSize: 14, fontFamily: "Inter_400Regular", textAlign: "center", lineHeight: 21, marginBottom: 4 },
+  otpContainer: { marginTop: 28, borderRadius: 16, borderWidth: StyleSheet.hairlineWidth, alignItems: "center", paddingVertical: 8 },
+  otpInput: { fontSize: 36, fontFamily: "Inter_700Bold", letterSpacing: 16, paddingVertical: 12, textAlign: "center", width: "100%" },
 });
