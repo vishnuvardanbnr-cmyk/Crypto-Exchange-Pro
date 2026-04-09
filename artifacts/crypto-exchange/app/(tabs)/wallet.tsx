@@ -50,6 +50,7 @@ export default function WalletScreen() {
   const [hideBalance, setHideBalance] = useState(false);
   const [showDeposit, setShowDeposit] = useState(false);
   const [showWithdraw, setShowWithdraw] = useState(false);
+  const [assetSearch, setAssetSearch] = useState("");
   const { isConnected: binanceConnected, getAccount, meta: exchangeMeta } = useActiveExchange();
   const [binanceBalances, setBinanceBalances] = useState<UnifiedBalance[]>([]);
   const [binanceLoading, setBinanceLoading] = useState(false);
@@ -88,7 +89,16 @@ export default function WalletScreen() {
     return { ...coin, usdValue: coin.balance * lp };
   });
 
-  const balances = activeTab === "CEX" ? enrichedCex : enrichedDex;
+  const rawBalances = activeTab === "CEX" ? enrichedCex : enrichedDex;
+  const sortedBalances = [...rawBalances]
+    .filter((c) => c.balance > 0)
+    .sort((a, b) => b.usdValue - a.usdValue);
+  const balances = assetSearch.trim()
+    ? sortedBalances.filter((c) =>
+        c.symbol.toLowerCase().includes(assetSearch.toLowerCase()) ||
+        c.name?.toLowerCase().includes(assetSearch.toLowerCase())
+      )
+    : sortedBalances;
   const totalUsd = activeTab === "CEX" ? liveCexTotal : liveDexTotal;
   const change24h = 2.4;
   const changeUsd = (totalUsd * change24h) / 100;
@@ -275,6 +285,26 @@ export default function WalletScreen() {
             </View>
           )}
 
+          {/* Asset Search */}
+          <View style={[styles.searchBar, { backgroundColor: colors.card, borderColor: colors.border, marginHorizontal: 16, marginBottom: 4 }]}>
+            <Feather name="search" size={15} color={colors.mutedForeground} />
+            <TextInput
+              style={[styles.searchInput, { color: colors.foreground }]}
+              placeholder="Search currency…"
+              placeholderTextColor={colors.mutedForeground}
+              value={assetSearch}
+              onChangeText={setAssetSearch}
+              autoCapitalize="none"
+              autoCorrect={false}
+              clearButtonMode="while-editing"
+            />
+            {assetSearch.length > 0 && (
+              <TouchableOpacity onPress={() => setAssetSearch("")}>
+                <Feather name="x-circle" size={15} color={colors.mutedForeground} />
+              </TouchableOpacity>
+            )}
+          </View>
+
           <View style={styles.sectionHeader}>
             <Text style={[styles.sectionTitle, { color: colors.mutedForeground }]}>
               {activeTab === "CEX" ? "ASSETS" : "TOKENS"} · {balances.length}
@@ -286,10 +316,14 @@ export default function WalletScreen() {
 
           {balances.length === 0 ? (
             <View style={styles.emptyState}>
-              <Feather name={activeTab === "DEX" ? "database" : "inbox"} size={44} color={colors.border} />
-              <Text style={[styles.emptyTitle, { color: colors.foreground }]}>No tokens yet</Text>
+              <Feather name={assetSearch ? "search" : (activeTab === "DEX" ? "database" : "inbox")} size={44} color={colors.border} />
+              <Text style={[styles.emptyTitle, { color: colors.foreground }]}>
+                {assetSearch ? "No results" : "No tokens yet"}
+              </Text>
               <Text style={[styles.emptyText, { color: colors.mutedForeground }]}>
-                {activeTab === "DEX"
+                {assetSearch
+                  ? `No currency matches "${assetSearch}"`
+                  : activeTab === "DEX"
                   ? "Move assets from your exchange wallet to get started."
                   : "Buy or deposit crypto to get started."}
               </Text>
@@ -751,6 +785,8 @@ const styles = StyleSheet.create({
   legendItem: { flexDirection: "row", alignItems: "center", gap: 4 },
   legendDot: { width: 7, height: 7, borderRadius: 3.5 },
   legendText: { fontSize: 11, fontFamily: "Inter_400Regular" },
+  searchBar: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, marginTop: 8 },
+  searchInput: { flex: 1, fontSize: 14, fontFamily: "Inter_400Regular" },
   sectionHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingHorizontal: 20, paddingTop: 16, paddingBottom: 8 },
   sectionTitle: { fontSize: 11, fontFamily: "Inter_600SemiBold", letterSpacing: 0.8 },
   sectionAction: { fontSize: 12, fontFamily: "Inter_600SemiBold" },
