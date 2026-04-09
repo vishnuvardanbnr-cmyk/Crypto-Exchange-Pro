@@ -22,7 +22,8 @@ import { useAuth } from "@/context/AuthContext";
 import { useNotifications } from "@/context/NotificationsContext";
 import CoinLogo from "@/components/CoinLogo";
 import CreateDexWallet from "@/components/CreateDexWallet";
-import { useBinance, BinanceBalance } from "@/context/BinanceContext";
+import { useActiveExchange } from "@/context/ActiveExchangeContext";
+import type { UnifiedBalance } from "@/context/ActiveExchangeContext";
 
 type WalletTab = "CEX" | "DEX";
 
@@ -49,8 +50,8 @@ export default function WalletScreen() {
   const [hideBalance, setHideBalance] = useState(false);
   const [showDeposit, setShowDeposit] = useState(false);
   const [showWithdraw, setShowWithdraw] = useState(false);
-  const { isConnected: binanceConnected, getAccount } = useBinance();
-  const [binanceBalances, setBinanceBalances] = useState<BinanceBalance[]>([]);
+  const { isConnected: binanceConnected, getAccount, meta: exchangeMeta } = useActiveExchange();
+  const [binanceBalances, setBinanceBalances] = useState<UnifiedBalance[]>([]);
   const [binanceLoading, setBinanceLoading] = useState(false);
   const [binanceFetched, setBinanceFetched] = useState(false);
 
@@ -340,7 +341,7 @@ export default function WalletScreen() {
               <View style={[styles.sectionHeader, { marginTop: 16 }]}>
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
                   <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: "#0ECB81" }} />
-                  <Text style={[styles.sectionTitle, { color: colors.mutedForeground }]}>BINANCE LIVE BALANCES</Text>
+                  <Text style={[styles.sectionTitle, { color: colors.mutedForeground }]}>{exchangeMeta.name.toUpperCase()} LIVE BALANCES</Text>
                 </View>
                 {binanceLoading && <ActivityIndicator size="small" color={colors.primary} />}
               </View>

@@ -21,7 +21,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme } from "@/context/ThemeContext";
 import { useWallet, COIN_PRICES } from "@/context/WalletContext";
 import { useLivePrice } from "@/context/LivePriceContext";
-import { useBinance } from "@/context/BinanceContext";
+import { useActiveExchange } from "@/context/ActiveExchangeContext";
 import { MARKET_DATA, formatPrice, OrderBookEntry } from "@/data/marketData";
 import PriceChart from "@/components/PriceChart";
 import CoinLogo from "@/components/CoinLogo";
@@ -83,7 +83,7 @@ export default function TradeScreen() {
   const params = useLocalSearchParams<{ symbol?: string }>();
   const { cexBalances, buyCoin, sellCoin } = useWallet();
   const { getTicker, connected } = useLivePrice();
-  const { isConnected: binanceConnected, placeOrder: binancePlaceOrder } = useBinance();
+  const { isConnected: binanceConnected, placeOrder: binancePlaceOrder, meta: exchangeMeta } = useActiveExchange();
   const [tradingLive, setTradingLive] = useState(false);
   const topPad = Platform.OS === "web" ? 67 : insets.top;
 
@@ -557,9 +557,9 @@ export default function TradeScreen() {
           </View>
 
           {binanceConnected && (
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: "#F0B90B12", borderRadius: 8, paddingHorizontal: 10, paddingVertical: 6, marginBottom: 8, alignSelf: "stretch" }}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: exchangeMeta.color + "12", borderRadius: 8, paddingHorizontal: 10, paddingVertical: 6, marginBottom: 8, alignSelf: "stretch" }}>
               <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: "#0ECB81" }} />
-              <Text style={{ fontSize: 11, fontFamily: "Inter_600SemiBold", color: "#F0B90B" }}>Live Binance Trading</Text>
+              <Text style={{ fontSize: 11, fontFamily: "Inter_600SemiBold", color: exchangeMeta.color }}>Live {exchangeMeta.name} Trading</Text>
               <Text style={{ fontSize: 11, fontFamily: "Inter_400Regular", color: colors.mutedForeground, marginLeft: 2 }}>· Orders execute on your account</Text>
             </View>
           )}
@@ -572,7 +572,7 @@ export default function TradeScreen() {
           >
             {tradingLive
               ? <ActivityIndicator color="#fff" size="small" />
-              : <Text style={styles.tradeBtnText}>{side} {selectedBase}{binanceConnected ? " (Live)" : ""}</Text>
+              : <Text style={styles.tradeBtnText}>{side} {selectedBase}{binanceConnected ? ` (${exchangeMeta.name})` : ""}</Text>
             }
           </TouchableOpacity>
         </View>

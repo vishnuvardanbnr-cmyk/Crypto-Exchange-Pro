@@ -19,6 +19,8 @@ import { EarnProvider } from "@/context/EarnContext";
 import { AuthProvider } from "@/context/AuthContext";
 import { NotificationsProvider } from "@/context/NotificationsContext";
 import { BinanceProvider } from "@/context/BinanceContext";
+import { KrakenProvider } from "@/context/KrakenContext";
+import { ActiveExchangeProvider } from "@/context/ActiveExchangeContext";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 
 SplashScreen.preventAutoHideAsync();
@@ -63,13 +65,17 @@ export default function RootLayout() {
                 <WalletProvider>
                   <EarnProvider>
                     <BinanceProvider>
-                      <QueryClientProvider client={queryClient}>
-                        <GestureHandlerRootView style={{ flex: 1 }}>
-                          <KeyboardProvider>
-                            <RootLayoutNav />
-                          </KeyboardProvider>
-                        </GestureHandlerRootView>
-                      </QueryClientProvider>
+                      <KrakenProvider>
+                        <ActiveExchangeProvider>
+                          <QueryClientProvider client={queryClient}>
+                            <GestureHandlerRootView style={{ flex: 1 }}>
+                              <KeyboardProvider>
+                                <RootLayoutNav />
+                              </KeyboardProvider>
+                            </GestureHandlerRootView>
+                          </QueryClientProvider>
+                        </ActiveExchangeProvider>
+                      </KrakenProvider>
                     </BinanceProvider>
                   </EarnProvider>
                 </WalletProvider>

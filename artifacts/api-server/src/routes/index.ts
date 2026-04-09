@@ -6,6 +6,7 @@ import orderbookRouter from "./orderbook";
 import supportRouter from "./support";
 import klinesRouter from "./klines";
 import binanceRouter from "./binance";
+import krakenRouter from "./kraken";
 
 const router: IRouter = Router();
 
@@ -16,5 +17,6 @@ router.use(orderbookRouter);
 router.use(supportRouter);
 router.use(klinesRouter);
 router.use(binanceRouter);
+router.use(krakenRouter);
 
 export default router;
