@@ -41,7 +41,7 @@ type WithdrawalRow = { id: number; user_id: string; coin: string; amount: string
 type AddressRow = { id: number; coin: string; network: string; address: string; memo?: string; label?: string };
 type UserAddressRow = { id: number; user_id: string; coin: string; network: string; address: string; memo?: string; created_at: string };
 
-type Panel = "menu" | "credit" | "tradableCoins" | "userAddresses" | "addresses" | "deposits" | "withdrawals";
+type Panel = "menu" | "credit" | "tradableCoins" | "userAddresses" | "addresses" | "deposits" | "withdrawals" | "p2pAds" | "p2pOrders";
 
 export default function AdminScreen() {
   const { colors } = useTheme();
@@ -114,6 +114,8 @@ export default function AdminScreen() {
   if (panel === "addresses") return <AddressesPanel colors={colors} insets={insets} onBack={() => setPanel("menu")} topPad={topPad} />;
   if (panel === "deposits") return <DepositsPanel colors={colors} insets={insets} onBack={() => setPanel("menu")} topPad={topPad} />;
   if (panel === "withdrawals") return <WithdrawalsPanel colors={colors} insets={insets} onBack={() => setPanel("menu")} topPad={topPad} />;
+  if (panel === "p2pAds") return <P2PAdsPanel colors={colors} insets={insets} onBack={() => setPanel("menu")} topPad={topPad} />;
+  if (panel === "p2pOrders") return <P2POrdersPanel colors={colors} insets={insets} onBack={() => setPanel("menu")} topPad={topPad} />;
 
   return (
     <View style={[styles.screen, { backgroundColor: colors.background }]}>
@@ -135,6 +137,9 @@ export default function AdminScreen() {
         <Text style={[styles.sectionLabel, { color: colors.mutedForeground, marginTop: 8 }]}>REQUESTS</Text>
         <MenuCard icon="arrow-down-circle" iconColor="#628EEA" title="Deposit Requests" desc="View user deposit submissions" onPress={() => setPanel("deposits")} colors={colors} />
         <MenuCard icon="arrow-up-circle" iconColor="#9945FF" title="Withdrawal Requests" desc="View and process withdrawal requests" onPress={() => setPanel("withdrawals")} colors={colors} />
+        <Text style={[styles.sectionLabel, { color: colors.mutedForeground, marginTop: 8 }]}>P2P TRADING</Text>
+        <MenuCard icon="users" iconColor="#F0B90B" title="P2P Ads" desc="View, pause or remove all P2P advertisements" onPress={() => setPanel("p2pAds")} colors={colors} />
+        <MenuCard icon="list" iconColor="#0ECB81" title="P2P Orders & Disputes" desc="Monitor orders and resolve active disputes" onPress={() => setPanel("p2pOrders")} colors={colors} />
       </ScrollView>
     </View>
   );
@@ -674,6 +679,230 @@ function WithdrawalsPanel({ colors, insets, onBack, topPad }: any) {
           )}
         </ScrollView>
       )}
+    </View>
+  );
+}
+
+// ─── P2P Ads Panel ────────────────────────────────────────────────────────────
+function P2PAdsPanel({ colors, insets, onBack, topPad }: any) {
+  const [ads, setAds] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [filter, setFilter] = useState("all");
+
+  const fetch_ = async () => {
+    setLoading(true);
+    try {
+      const url = filter === "all" ? "/api/admin/p2p/ads" : `/api/admin/p2p/ads?status=${filter}`;
+      const r = await adminFetch(url);
+      const d = await r.json();
+      setAds(d.ads ?? []);
+    } catch { setAds([]); } finally { setLoading(false); }
+  };
+
+  useEffect(() => { fetch_(); }, [filter]);
+
+  const setStatus = async (id: number, status: string) => {
+    try {
+      await adminFetch(`/api/admin/p2p/ads/${id}/status`, { method: "PATCH", body: JSON.stringify({ status }) });
+      Haptics.selectionAsync();
+      fetch_();
+    } catch { Alert.alert("Error", "Failed to update ad"); }
+  };
+
+  return (
+    <View style={[styles.screen, { backgroundColor: colors.background }]}>
+      <View style={[styles.header, { paddingTop: topPad, backgroundColor: colors.card, borderBottomColor: colors.border }]}>
+        <TouchableOpacity onPress={onBack} style={styles.backBtn}><Feather name="arrow-left" size={20} color={colors.foreground} /></TouchableOpacity>
+        <Text style={[styles.headerTitle, { color: colors.foreground }]}>P2P Ads</Text>
+        <TouchableOpacity onPress={fetch_} style={styles.backBtn}><Feather name="refresh-cw" size={18} color={colors.primary} /></TouchableOpacity>
+      </View>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ maxHeight: 52, backgroundColor: colors.card }}
+        contentContainerStyle={{ paddingHorizontal: 14, paddingVertical: 10, gap: 8 }}>
+        {["all","active","paused","admin_paused","deleted"].map(f => (
+          <TouchableOpacity key={f} onPress={() => setFilter(f)}
+            style={[styles.chip, { backgroundColor: filter === f ? colors.primary + "22" : colors.secondary,
+              borderColor: filter === f ? colors.primary : colors.border }]}>
+            <Text style={{ fontSize: 12, fontFamily: filter === f ? "Inter_700Bold" : "Inter_400Regular",
+              color: filter === f ? colors.primary : colors.mutedForeground }}>{f}</Text>
+          </TouchableOpacity>
+        ))}
+      </ScrollView>
+      <ScrollView contentContainerStyle={{ padding: 14, gap: 10 }}>
+        {loading ? <ActivityIndicator style={{ marginTop: 40 }} size="large" color={colors.primary} /> :
+          ads.length === 0 ? <Text style={{ textAlign: "center", color: colors.mutedForeground, marginTop: 40 }}>No ads found</Text> :
+          ads.map(ad => (
+            <View key={ad.id} style={[styles.addrCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+              <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+                <Text style={{ fontSize: 13, fontFamily: "Inter_700Bold", color: colors.foreground }}>
+                  #{ad.id} · {ad.type.toUpperCase()} {ad.coin}
+                </Text>
+                <View style={{ backgroundColor: ad.status === "active" ? "#0ECB8118" : "#F6465D18", borderRadius: 6, paddingHorizontal: 8, paddingVertical: 3 }}>
+                  <Text style={{ fontSize: 10, fontFamily: "Inter_700Bold", color: ad.status === "active" ? "#0ECB81" : "#F6465D" }}>
+                    {ad.status.toUpperCase()}
+                  </Text>
+                </View>
+              </View>
+              <Text style={{ fontSize: 12, fontFamily: "Inter_400Regular", color: colors.mutedForeground, marginBottom: 4 }}>
+                User: {ad.user_id.slice(0,12)}… · Price: ${ad.price.toLocaleString()} · Avail: {ad.available_amount} {ad.coin}
+              </Text>
+              <Text style={{ fontSize: 11, fontFamily: "Inter_400Regular", color: colors.mutedForeground, marginBottom: 10 }}>
+                Limits: ${ad.min_amount} – ${ad.max_amount} · {ad.payment_methods?.join(", ")}
+              </Text>
+              <View style={{ flexDirection: "row", gap: 8 }}>
+                {ad.status !== "active" && <TouchableOpacity onPress={() => setStatus(ad.id, "active")}
+                  style={{ flex: 1, backgroundColor: "#0ECB8118", borderRadius: 8, padding: 8, alignItems: "center", borderWidth: 1, borderColor: "#0ECB8140" }}>
+                  <Text style={{ fontSize: 12, fontFamily: "Inter_700Bold", color: "#0ECB81" }}>Activate</Text>
+                </TouchableOpacity>}
+                {ad.status !== "admin_paused" && ad.status !== "deleted" && <TouchableOpacity onPress={() => setStatus(ad.id, "admin_paused")}
+                  style={{ flex: 1, backgroundColor: "#F0B90B18", borderRadius: 8, padding: 8, alignItems: "center", borderWidth: 1, borderColor: "#F0B90B40" }}>
+                  <Text style={{ fontSize: 12, fontFamily: "Inter_700Bold", color: "#F0B90B" }}>Pause</Text>
+                </TouchableOpacity>}
+                {ad.status !== "deleted" && <TouchableOpacity onPress={() => Alert.alert("Delete Ad", "Remove this ad permanently?", [
+                  { text: "Cancel" }, { text: "Delete", style: "destructive", onPress: () => setStatus(ad.id, "deleted") }
+                ])} style={{ flex: 1, backgroundColor: "#F6465D18", borderRadius: 8, padding: 8, alignItems: "center", borderWidth: 1, borderColor: "#F6465D40" }}>
+                  <Text style={{ fontSize: 12, fontFamily: "Inter_700Bold", color: "#F6465D" }}>Delete</Text>
+                </TouchableOpacity>}
+              </View>
+            </View>
+          ))
+        }
+      </ScrollView>
+    </View>
+  );
+}
+
+// ─── P2P Orders Panel ─────────────────────────────────────────────────────────
+function P2POrdersPanel({ colors, insets, onBack, topPad }: any) {
+  const [orders, setOrders] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [filter, setFilter] = useState("all");
+  const [resolving, setResolving] = useState<number | null>(null);
+  const [stats, setStats] = useState<any>(null);
+
+  const fetch_ = async () => {
+    setLoading(true);
+    try {
+      const [oRes, sRes] = await Promise.all([
+        adminFetch(filter === "all" ? "/api/admin/p2p/orders" : `/api/admin/p2p/orders?status=${filter}`),
+        adminFetch("/api/admin/p2p/stats"),
+      ]);
+      const oD = await oRes.json();
+      const sD = await sRes.json();
+      setOrders(oD.orders ?? []);
+      setStats(sD);
+    } catch { setOrders([]); } finally { setLoading(false); }
+  };
+
+  useEffect(() => { fetch_(); }, [filter]);
+
+  const resolve = async (id: number, action: "release" | "refund") => {
+    Alert.alert(`Resolve: ${action === "release" ? "Release to buyer" : "Refund to seller"}`, "This will complete the order.", [
+      { text: "Cancel" },
+      { text: "Confirm", style: "destructive", onPress: async () => {
+        setResolving(id);
+        try {
+          const r = await adminFetch(`/api/admin/p2p/orders/${id}/resolve`, {
+            method: "POST", body: JSON.stringify({ action, note: `Admin ${action}d` })
+          });
+          const d = await r.json();
+          if (!r.ok) throw new Error(d.error);
+          Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+          fetch_();
+        } catch (e: any) { Alert.alert("Error", e.message); } finally { setResolving(null); }
+      }},
+    ]);
+  };
+
+  const STATUS_COLORS: Record<string, string> = {
+    pending:"#F0B90B", paid:"#2775CA", released:"#0ECB81",
+    cancelled:"#848E9C", disputed:"#F6465D", resolved:"#0ECB81",
+  };
+
+  return (
+    <View style={[styles.screen, { backgroundColor: colors.background }]}>
+      <View style={[styles.header, { paddingTop: topPad, backgroundColor: colors.card, borderBottomColor: colors.border }]}>
+        <TouchableOpacity onPress={onBack} style={styles.backBtn}><Feather name="arrow-left" size={20} color={colors.foreground} /></TouchableOpacity>
+        <Text style={[styles.headerTitle, { color: colors.foreground }]}>P2P Orders</Text>
+        <TouchableOpacity onPress={fetch_} style={styles.backBtn}><Feather name="refresh-cw" size={18} color={colors.primary} /></TouchableOpacity>
+      </View>
+
+      {/* Stats bar */}
+      {stats && (
+        <View style={{ flexDirection: "row", backgroundColor: colors.card, paddingHorizontal: 16, paddingVertical: 12, gap: 20, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border }}>
+          {[
+            { label: "Total Ads", value: stats.ads?.total ?? 0, color: colors.foreground },
+            { label: "Active Ads", value: stats.ads?.active ?? 0, color: "#0ECB81" },
+            { label: "Total Orders", value: stats.orders?.total ?? 0, color: colors.foreground },
+            { label: "Disputed", value: stats.orders?.disputed ?? 0, color: "#F6465D" },
+          ].map(s => (
+            <View key={s.label} style={{ alignItems: "center" }}>
+              <Text style={{ fontSize: 16, fontFamily: "Inter_700Bold", color: s.color }}>{s.value}</Text>
+              <Text style={{ fontSize: 10, fontFamily: "Inter_400Regular", color: colors.mutedForeground }}>{s.label}</Text>
+            </View>
+          ))}
+        </View>
+      )}
+
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ maxHeight: 52, backgroundColor: colors.card }}
+        contentContainerStyle={{ paddingHorizontal: 14, paddingVertical: 10, gap: 8 }}>
+        {["all","pending","paid","disputed","released","cancelled"].map(f => (
+          <TouchableOpacity key={f} onPress={() => setFilter(f)}
+            style={[styles.chip, { backgroundColor: filter === f ? colors.primary + "22" : colors.secondary, borderColor: filter === f ? colors.primary : colors.border }]}>
+            <Text style={{ fontSize: 12, fontFamily: filter === f ? "Inter_700Bold" : "Inter_400Regular", color: filter === f ? colors.primary : colors.mutedForeground }}>{f}</Text>
+          </TouchableOpacity>
+        ))}
+      </ScrollView>
+
+      <ScrollView contentContainerStyle={{ padding: 14, gap: 10 }}>
+        {loading ? <ActivityIndicator style={{ marginTop: 40 }} size="large" color={colors.primary} /> :
+          orders.length === 0 ? <Text style={{ textAlign: "center", color: colors.mutedForeground, marginTop: 40 }}>No orders found</Text> :
+          orders.map(order => {
+            const sColor = STATUS_COLORS[order.status] ?? "#848E9C";
+            return (
+              <View key={order.id} style={[styles.addrCard, { backgroundColor: colors.card, borderColor: order.status === "disputed" ? "#F6465D40" : colors.border }]}>
+                <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+                  <Text style={{ fontSize: 13, fontFamily: "Inter_700Bold", color: colors.foreground }}>
+                    Order #{order.id} · {order.ad_type?.toUpperCase()} {order.coin}
+                  </Text>
+                  <View style={{ backgroundColor: sColor + "18", borderRadius: 6, paddingHorizontal: 8, paddingVertical: 3 }}>
+                    <Text style={{ fontSize: 10, fontFamily: "Inter_700Bold", color: sColor }}>{order.status.toUpperCase()}</Text>
+                  </View>
+                </View>
+                <Text style={{ fontSize: 12, fontFamily: "Inter_400Regular", color: colors.mutedForeground }}>
+                  Buyer: {order.buyer_id.slice(0,10)}… → Seller: {order.seller_id.slice(0,10)}…
+                </Text>
+                <Text style={{ fontSize: 12, fontFamily: "Inter_400Regular", color: colors.mutedForeground, marginTop: 2 }}>
+                  {order.crypto_amount} {order.coin} · ${order.fiat_amount.toLocaleString()} USD via {order.payment_method}
+                </Text>
+                {order.dispute_reason && (
+                  <View style={{ backgroundColor: "#F6465D12", borderRadius: 8, padding: 8, marginTop: 8 }}>
+                    <Text style={{ fontSize: 12, fontFamily: "Inter_600SemiBold", color: "#F6465D" }}>Dispute: {order.dispute_reason}</Text>
+                  </View>
+                )}
+                {order.status === "disputed" && (
+                  <View style={{ flexDirection: "row", gap: 8, marginTop: 10 }}>
+                    <TouchableOpacity disabled={resolving === order.id}
+                      onPress={() => resolve(order.id, "release")}
+                      style={{ flex: 1, backgroundColor: "#0ECB8118", borderRadius: 8, padding: 10, alignItems: "center", borderWidth: 1, borderColor: "#0ECB8140" }}>
+                      {resolving === order.id ? <ActivityIndicator size="small" color="#0ECB81" /> :
+                        <Text style={{ fontSize: 12, fontFamily: "Inter_700Bold", color: "#0ECB81" }}>Release to Buyer</Text>}
+                    </TouchableOpacity>
+                    <TouchableOpacity disabled={resolving === order.id}
+                      onPress={() => resolve(order.id, "refund")}
+                      style={{ flex: 1, backgroundColor: "#F0B90B18", borderRadius: 8, padding: 10, alignItems: "center", borderWidth: 1, borderColor: "#F0B90B40" }}>
+                      {resolving === order.id ? <ActivityIndicator size="small" color="#F0B90B" /> :
+                        <Text style={{ fontSize: 12, fontFamily: "Inter_700Bold", color: "#F0B90B" }}>Refund to Seller</Text>}
+                    </TouchableOpacity>
+                  </View>
+                )}
+                <Text style={{ fontSize: 10, fontFamily: "Inter_400Regular", color: colors.mutedForeground, marginTop: 6 }}>
+                  {new Date(order.created_at).toLocaleString()}
+                </Text>
+              </View>
+            );
+          })
+        }
+      </ScrollView>
     </View>
   );
 }

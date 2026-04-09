@@ -326,6 +326,31 @@ export default function WalletScreen() {
             )}
           </View>
 
+          {/* P2P Trading Banner */}
+          {activeTab === "CEX" && (
+            <TouchableOpacity
+              onPress={() => router.push("/p2p" as any)}
+              activeOpacity={0.85}
+              style={{ marginHorizontal: 16, marginBottom: 6, borderRadius: 14, overflow: "hidden",
+                backgroundColor: "#F0B90B12", borderWidth: 1, borderColor: "#F0B90B30" }}>
+              <View style={{ flexDirection: "row", alignItems: "center", padding: 14, gap: 14 }}>
+                <View style={{ width: 42, height: 42, borderRadius: 21, backgroundColor: "#F0B90B22", alignItems: "center", justifyContent: "center" }}>
+                  <Feather name="users" size={20} color="#F0B90B" />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={{ fontSize: 14, fontFamily: "Inter_700Bold", color: colors.foreground }}>P2P Trading</Text>
+                  <Text style={{ fontSize: 12, fontFamily: "Inter_400Regular", color: colors.mutedForeground }}>Buy & sell crypto peer-to-peer · 0% fee</Text>
+                </View>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+                  <View style={{ backgroundColor: "#0ECB8118", borderRadius: 6, paddingHorizontal: 8, paddingVertical: 3 }}>
+                    <Text style={{ fontSize: 10, fontFamily: "Inter_700Bold", color: "#0ECB81" }}>0% FEE</Text>
+                  </View>
+                  <Feather name="chevron-right" size={16} color="#F0B90B" />
+                </View>
+              </View>
+            </TouchableOpacity>
+          )}
+
           {/* Asset Allocation mini chart */}
           {balances.length > 0 && (
             <View style={{ paddingHorizontal: 16, marginBottom: 4 }}>

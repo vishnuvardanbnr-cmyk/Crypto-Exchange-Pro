@@ -23,6 +23,56 @@ const ALL_SUPPORTED_COINS = [
   "INJ","USDT","USDC",
 ];
 
+export async function initP2P() {
+  await query(`
+    CREATE TABLE IF NOT EXISTS p2p_ads (
+      id SERIAL PRIMARY KEY,
+      user_id VARCHAR(255) NOT NULL,
+      type VARCHAR(10) NOT NULL CHECK (type IN ('buy','sell')),
+      coin VARCHAR(20) NOT NULL,
+      fiat_currency VARCHAR(10) NOT NULL DEFAULT 'USD',
+      price DECIMAL(20,8) NOT NULL,
+      min_amount DECIMAL(20,8) NOT NULL,
+      max_amount DECIMAL(20,8) NOT NULL,
+      available_amount DECIMAL(20,8) NOT NULL DEFAULT 0,
+      payment_methods TEXT[] NOT NULL DEFAULT '{}',
+      terms TEXT,
+      status VARCHAR(20) NOT NULL DEFAULT 'active'
+        CHECK (status IN ('active','paused','deleted','admin_paused')),
+      created_at TIMESTAMPTZ DEFAULT NOW(),
+      updated_at TIMESTAMPTZ DEFAULT NOW()
+    )
+  `);
+  await query(`
+    CREATE TABLE IF NOT EXISTS p2p_orders (
+      id SERIAL PRIMARY KEY,
+      ad_id INTEGER REFERENCES p2p_ads(id),
+      buyer_id VARCHAR(255) NOT NULL,
+      seller_id VARCHAR(255) NOT NULL,
+      coin VARCHAR(20) NOT NULL,
+      crypto_amount DECIMAL(20,8) NOT NULL,
+      fiat_amount DECIMAL(20,8) NOT NULL,
+      price DECIMAL(20,8) NOT NULL,
+      payment_method VARCHAR(100) NOT NULL,
+      status VARCHAR(20) NOT NULL DEFAULT 'pending'
+        CHECK (status IN ('pending','paid','released','cancelled','disputed','resolved')),
+      dispute_reason TEXT,
+      admin_note TEXT,
+      created_at TIMESTAMPTZ DEFAULT NOW(),
+      updated_at TIMESTAMPTZ DEFAULT NOW()
+    )
+  `);
+  await query(`
+    CREATE TABLE IF NOT EXISTS p2p_messages (
+      id SERIAL PRIMARY KEY,
+      order_id INTEGER REFERENCES p2p_orders(id),
+      sender_id VARCHAR(255) NOT NULL,
+      message TEXT NOT NULL,
+      created_at TIMESTAMPTZ DEFAULT NOW()
+    )
+  `);
+}
+
 export async function initTradableCoins() {
   await query(`
     CREATE TABLE IF NOT EXISTS tradable_coins (

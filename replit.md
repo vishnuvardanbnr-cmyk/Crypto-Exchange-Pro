@@ -56,6 +56,21 @@ See the `pnpm-workspace` skill for workspace structure, TypeScript setup, and pa
 - Admin API: `POST /api/admin/credit`, `GET /api/admin/user-deposit-addresses`, `GET|POST /api/admin/deposit-addresses`, `GET /api/admin/deposits`, `GET /api/admin/withdrawals`, `POST /api/admin/withdrawals/:id/approve`
 - Admin key: `cryptox-admin-2024` (header: `X-Admin-Key`)
 
+#### P2P Trading System (`app/p2p.tsx`)
+- Full Binance-style peer-to-peer marketplace accessible via Wallet tab banner or `/p2p` route
+- **DB tables**: `p2p_ads`, `p2p_orders`, `p2p_messages` (auto-created on startup via `initP2P()`)
+- **Ad types**: `sell` (merchant sells crypto to buyer) and `buy` (merchant wants to buy crypto)
+- **Supported coins**: USDT, BTC, ETH, BNB, SOL, XRP
+- **Payment methods**: Bank Transfer, PayPal, Revolut, Wise, Cash App, Zelle, Venmo, Cash (In Person)
+- **Escrow mechanism**: sell ad creation locks funds from `user_balances.available` → `locked`; release moves from seller `locked` → buyer `available`
+- **Flows**: Browse ads (Buy/Sell toggle + coin filter + payment filter) → Place order → Pay → Release/Dispute
+- **Order statuses**: `pending` → `paid` → `released` | `cancelled` | `disputed` → `resolved`
+- **Chat**: real-time in-order chat between buyer and seller (polling every 5s)
+- **Dispute system**: either party can open a dispute; admin resolves via force-release or refund
+- **Admin P2P panels**: P2P Ads (view/pause/admin-pause/delete all ads) + P2P Orders & Disputes (monitor orders, resolve disputes with "Release to Buyer" or "Refund to Seller")
+- **User API routes**: `GET /api/p2p/ads`, `GET /api/p2p/ads/mine`, `POST /api/p2p/ads`, `PATCH /api/p2p/ads/:id/toggle`, `DELETE /api/p2p/ads/:id`, `POST /api/p2p/orders`, `GET /api/p2p/orders`, `GET /api/p2p/orders/:id`, `POST /api/p2p/orders/:id/pay|release|cancel|dispute`, `GET|POST /api/p2p/orders/:id/messages`
+- **Admin API routes**: `GET /api/admin/p2p/stats`, `GET /api/admin/p2p/ads`, `PATCH /api/admin/p2p/ads/:id/status`, `GET /api/admin/p2p/orders`, `POST /api/admin/p2p/orders/:id/resolve`
+
 #### Auth System (`context/AuthContext.tsx`, `app/auth.tsx`)
 - Single auth page: shows login or register based on user state toggle
 - Multiple methods: Email/Password, Google, Apple (iOS), Phone+OTP
