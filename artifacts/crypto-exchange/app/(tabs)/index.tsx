@@ -3,7 +3,6 @@ import { useRouter, useFocusEffect } from "expo-router";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   Animated,
-  FlatList,
   Platform,
   ScrollView,
   StyleSheet,
@@ -21,7 +20,8 @@ import { MARKET_DATA, MarketCoin, formatPrice, formatVolume } from "@/data/marke
 import CoinLogo from "@/components/CoinLogo";
 
 const FILTERS = ["All", "Gainers", "Losers", "Volume", "Market Cap"];
-const PAGE_SIZE = 10;
+// Fixed column widths for horizontal-scrollable market list
+const COL = { name: 165, price: 105, change: 88, vol: 82, mcap: 88 };
 
 function ConnectionDot({ connected }: { connected: boolean }) {
   const pulse = useRef(new Animated.Value(1)).current;
@@ -41,7 +41,7 @@ function ConnectionDot({ connected }: { connected: boolean }) {
   );
 }
 
-function PriceCell({ symbol, price, change24h }: { symbol: string; price: number; change24h: number }) {
+function PriceCell({ symbol, price, change24h, width }: { symbol: string; price: number; change24h: number; width?: number }) {
   const { colors } = useTheme();
   const flashAnim = useRef(new Animated.Value(0)).current;
   const prevPrice = useRef(price);
@@ -63,7 +63,7 @@ function PriceCell({ symbol, price, change24h }: { symbol: string; price: number
   });
 
   return (
-    <Animated.View style={[styles.priceCell, { backgroundColor: bg }]}>
+    <Animated.View style={[styles.priceCell, { backgroundColor: bg, width: width ?? undefined }]}>
       <Text style={[styles.rowPrice, { color: colors.foreground }]}>${formatPrice(price)}</Text>
     </Animated.View>
   );
@@ -78,12 +78,11 @@ export default function MarketsScreen() {
   const { unreadCount } = useNotifications();
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("All");
-  const [page, setPage] = useState(1);
-  const listRef = useRef<FlatList>(null);
+  const scrollRef = useRef<ScrollView>(null);
   const topPad = Platform.OS === "web" ? 67 : insets.top;
 
   useFocusEffect(useCallback(() => {
-    listRef.current?.scrollToOffset({ offset: 0, animated: false });
+    scrollRef.current?.scrollTo({ y: 0, animated: false });
   }, []));
 
   const enriched = MARKET_DATA.map((coin) => {
@@ -108,13 +107,6 @@ export default function MarketsScreen() {
   else if (filter === "Volume") filtered = [...filtered].sort((a, b) => b.volume24h - a.volume24h);
   else if (filter === "Market Cap") filtered = [...filtered].sort((a, b) => b.marketCap - a.marketCap);
 
-  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
-  const safePage = Math.min(page, totalPages);
-  const paginated = filtered.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
-
-  // Reset to page 1 when filter or search changes
-  useEffect(() => { setPage(1); }, [filter, search]);
-
   const trending = [...enriched]
     .filter((c) => c.symbol !== "USDT" && c.symbol !== "USDC")
     .sort((a, b) => Math.abs(b.change24h) - Math.abs(a.change24h))
@@ -126,8 +118,11 @@ export default function MarketsScreen() {
     return sum + coin.balance * price;
   }, 0) || totalCexUsd;
 
+  const tableWidth = COL.name + COL.price + COL.change + COL.vol + COL.mcap;
+
   return (
     <View style={[styles.screen, { backgroundColor: colors.background }]}>
+      {/* Fixed top bar */}
       <View style={[styles.header, { paddingTop: topPad, backgroundColor: colors.background }]}>
         <View>
           <Text style={[styles.greeting, { color: colors.mutedForeground }]}>Good morning</Text>
@@ -156,141 +151,108 @@ export default function MarketsScreen() {
         </View>
       </View>
 
-      <FlatList
-        ref={listRef}
-        data={paginated}
-        keyExtractor={(item) => item.symbol}
-        showsVerticalScrollIndicator={false}
-        ListHeaderComponent={() => (
-          <>
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.statsRow}>
-              <StatChip label="24h Vol" value="$94.2B" icon="activity" color={colors.primary} colors={colors} />
-              <StatChip label="Market Cap" value="$2.48T" icon="globe" color={colors.success} colors={colors} />
-              <StatChip label="BTC Dom." value="53.2%" icon="pie-chart" color={colors.foreground} colors={colors} />
-              <StatChip label="Fear & Greed" value="72 Greed" icon="trending-up" color="#F0B90B" colors={colors} />
-            </ScrollView>
+      {/* Main vertical scroll */}
+      <ScrollView ref={scrollRef} showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 32 }}>
 
-            <View style={[styles.searchBar, { backgroundColor: colors.secondary }]}>
-              <Feather name="search" size={15} color={colors.mutedForeground} />
-              <TextInput
-                style={[styles.searchInput, { color: colors.foreground }]}
-                placeholder="Search coins, tokens..."
-                placeholderTextColor={colors.mutedForeground}
-                value={search}
-                onChangeText={setSearch}
-              />
-              {search.length > 0 && (
-                <TouchableOpacity onPress={() => setSearch("")}>
-                  <Feather name="x" size={14} color={colors.mutedForeground} />
-                </TouchableOpacity>
-              )}
-            </View>
+        {/* Stats chips */}
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.statsRow}>
+          <StatChip label="24h Vol" value="$94.2B" icon="activity" color={colors.primary} colors={colors} />
+          <StatChip label="Market Cap" value="$2.48T" icon="globe" color={colors.success} colors={colors} />
+          <StatChip label="BTC Dom." value="53.2%" icon="pie-chart" color={colors.foreground} colors={colors} />
+          <StatChip label="Fear & Greed" value="72 Greed" icon="trending-up" color="#F0B90B" colors={colors} />
+        </ScrollView>
 
-            {!search && (
-              <View style={{ marginBottom: 4 }}>
-                <View style={styles.sectionRow}>
-                  <Text style={[styles.sectionLabel, { color: colors.mutedForeground }]}>TRENDING</Text>
-                  <View style={[styles.liveTagWrap, { backgroundColor: connected ? "#00C08718" : colors.secondary }]}>
-                    <ConnectionDot connected={connected} />
-                    <Text style={[styles.liveTagText, { color: connected ? "#00C087" : colors.mutedForeground }]}>
-                      {connected ? "LIVE" : "LOADING"}
-                    </Text>
-                  </View>
-                </View>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.trendScroll}>
-                  {trending.map((coin) => {
-                    const isPos = coin.change24h >= 0;
-                    return (
-                      <TouchableOpacity
-                        key={coin.symbol}
-                        style={[styles.trendCard, { backgroundColor: colors.card }]}
-                        onPress={() => router.push({ pathname: "/(tabs)/trade", params: { symbol: coin.symbol } })}
-                        activeOpacity={0.8}
-                      >
-                        <CoinLogo logo={coin.logo} color={coin.color} size={36} />
-                        <Text style={[styles.trendSymbol, { color: colors.foreground }]}>{coin.symbol}</Text>
-                        <Text style={[styles.trendPrice, { color: colors.mutedForeground }]}>${formatPrice(coin.price)}</Text>
-                        <View style={[styles.trendChangeBadge, { backgroundColor: isPos ? "#00C08720" : "#FF4B4B20" }]}>
-                          <Text style={[styles.trendChange, { color: isPos ? "#00C087" : "#FF4B4B" }]}>
-                            {isPos ? "+" : ""}{coin.change24h.toFixed(2)}%
-                          </Text>
-                        </View>
-                      </TouchableOpacity>
-                    );
-                  })}
-                </ScrollView>
-              </View>
-            )}
-
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
-              {FILTERS.map((f) => (
-                <TouchableOpacity
-                  key={f}
-                  onPress={() => setFilter(f)}
-                  style={[styles.filterChip, { backgroundColor: filter === f ? colors.primary : colors.secondary }]}
-                >
-                  <Text style={[styles.filterText, { color: filter === f ? colors.primaryForeground : colors.mutedForeground }]}>{f}</Text>
-                </TouchableOpacity>
-              ))}
-            </ScrollView>
-
-            <View style={[styles.listHeader, { borderBottomColor: colors.border }]}>
-              <Text style={[styles.listHeaderText, { color: colors.mutedForeground, flex: 2.5 }]}>Name</Text>
-              <Text style={[styles.listHeaderText, { color: colors.mutedForeground, flex: 1.5, textAlign: "right" }]}>Price</Text>
-              <Text style={[styles.listHeaderText, { color: colors.mutedForeground, flex: 1, textAlign: "right" }]}>24h %</Text>
-              <Text style={[styles.listHeaderText, { color: colors.mutedForeground, flex: 1.2, textAlign: "right" }]}>Vol</Text>
-            </View>
-          </>
-        )}
-        renderItem={({ item, index }) => (
-          <MarketRow
-            coin={item}
-            rank={(safePage - 1) * PAGE_SIZE + index + 1}
-            onPress={() => router.push({ pathname: "/(tabs)/trade", params: { symbol: item.symbol } })}
+        {/* Search bar */}
+        <View style={[styles.searchBar, { backgroundColor: colors.secondary }]}>
+          <Feather name="search" size={15} color={colors.mutedForeground} />
+          <TextInput
+            style={[styles.searchInput, { color: colors.foreground }]}
+            placeholder="Search coins, tokens..."
+            placeholderTextColor={colors.mutedForeground}
+            value={search}
+            onChangeText={setSearch}
           />
-        )}
-        ListFooterComponent={() => (
-          totalPages > 1 ? (
-            <View style={[styles.pagination, { borderTopColor: colors.border }]}>
-              <TouchableOpacity
-                onPress={() => setPage((p) => Math.max(1, p - 1))}
-                disabled={safePage === 1}
-                style={[styles.pageArrow, { backgroundColor: colors.secondary, opacity: safePage === 1 ? 0.4 : 1 }]}
-              >
-                <Feather name="chevron-left" size={16} color={colors.foreground} />
-              </TouchableOpacity>
+          {search.length > 0 && (
+            <TouchableOpacity onPress={() => setSearch("")}>
+              <Feather name="x" size={14} color={colors.mutedForeground} />
+            </TouchableOpacity>
+          )}
+        </View>
 
-              {Array.from({ length: totalPages }, (_, i) => i + 1).map((p) => (
-                <TouchableOpacity
-                  key={p}
-                  onPress={() => setPage(p)}
-                  style={[
-                    styles.pageBtn,
-                    { backgroundColor: p === safePage ? colors.primary : colors.secondary },
-                  ]}
-                >
-                  <Text style={[styles.pageBtnText, { color: p === safePage ? colors.primaryForeground : colors.mutedForeground }]}>
-                    {p}
-                  </Text>
-                </TouchableOpacity>
-              ))}
-
-              <TouchableOpacity
-                onPress={() => setPage((p) => Math.min(totalPages, p + 1))}
-                disabled={safePage === totalPages}
-                style={[styles.pageArrow, { backgroundColor: colors.secondary, opacity: safePage === totalPages ? 0.4 : 1 }]}
-              >
-                <Feather name="chevron-right" size={16} color={colors.foreground} />
-              </TouchableOpacity>
-
-              <Text style={[styles.pageInfo, { color: colors.mutedForeground }]}>
-                {(safePage - 1) * PAGE_SIZE + 1}–{Math.min(safePage * PAGE_SIZE, filtered.length)} of {filtered.length}
-              </Text>
+        {/* Trending */}
+        {!search && (
+          <View style={{ marginBottom: 4 }}>
+            <View style={styles.sectionRow}>
+              <Text style={[styles.sectionLabel, { color: colors.mutedForeground }]}>TRENDING</Text>
+              <View style={[styles.liveTagWrap, { backgroundColor: connected ? "#00C08718" : colors.secondary }]}>
+                <ConnectionDot connected={connected} />
+                <Text style={[styles.liveTagText, { color: connected ? "#00C087" : colors.mutedForeground }]}>
+                  {connected ? "LIVE" : "LOADING"}
+                </Text>
+              </View>
             </View>
-          ) : <View style={{ height: 100 }} />
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.trendScroll}>
+              {trending.map((coin) => {
+                const isPos = coin.change24h >= 0;
+                return (
+                  <TouchableOpacity
+                    key={coin.symbol}
+                    style={[styles.trendCard, { backgroundColor: colors.card }]}
+                    onPress={() => router.push({ pathname: "/(tabs)/trade", params: { symbol: coin.symbol } })}
+                    activeOpacity={0.8}
+                  >
+                    <CoinLogo logo={coin.logo} color={coin.color} size={36} />
+                    <Text style={[styles.trendSymbol, { color: colors.foreground }]}>{coin.symbol}</Text>
+                    <Text style={[styles.trendPrice, { color: colors.mutedForeground }]}>${formatPrice(coin.price)}</Text>
+                    <View style={[styles.trendChangeBadge, { backgroundColor: isPos ? "#00C08720" : "#FF4B4B20" }]}>
+                      <Text style={[styles.trendChange, { color: isPos ? "#00C087" : "#FF4B4B" }]}>
+                        {isPos ? "+" : ""}{coin.change24h.toFixed(2)}%
+                      </Text>
+                    </View>
+                  </TouchableOpacity>
+                );
+              })}
+            </ScrollView>
+          </View>
         )}
-        contentContainerStyle={{ paddingBottom: 20 }}
-      />
+
+        {/* Filter chips */}
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
+          {FILTERS.map((f) => (
+            <TouchableOpacity
+              key={f}
+              onPress={() => setFilter(f)}
+              style={[styles.filterChip, { backgroundColor: filter === f ? colors.primary : colors.secondary }]}
+            >
+              <Text style={[styles.filterText, { color: filter === f ? colors.primaryForeground : colors.mutedForeground }]}>{f}</Text>
+            </TouchableOpacity>
+          ))}
+        </ScrollView>
+
+        {/* Market table — scrollable left/right */}
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} bounces={false}>
+          <View style={{ width: tableWidth }}>
+            {/* Column header */}
+            <View style={[styles.listHeader, { borderBottomColor: colors.border }]}>
+              <Text style={[styles.listHeaderText, { color: colors.mutedForeground, width: COL.name }]}>Name</Text>
+              <Text style={[styles.listHeaderText, { color: colors.mutedForeground, width: COL.price, textAlign: "right" }]}>Price</Text>
+              <Text style={[styles.listHeaderText, { color: colors.mutedForeground, width: COL.change, textAlign: "right" }]}>24h %</Text>
+              <Text style={[styles.listHeaderText, { color: colors.mutedForeground, width: COL.vol, textAlign: "right" }]}>Vol</Text>
+              <Text style={[styles.listHeaderText, { color: colors.mutedForeground, width: COL.mcap, textAlign: "right" }]}>MCap</Text>
+            </View>
+            {/* Coin rows */}
+            {filtered.map((item, index) => (
+              <MarketRow
+                key={item.symbol}
+                coin={item}
+                rank={index + 1}
+                onPress={() => router.push({ pathname: "/(tabs)/trade", params: { symbol: item.symbol } })}
+              />
+            ))}
+          </View>
+        </ScrollView>
+
+      </ScrollView>
     </View>
   );
 }
@@ -312,21 +274,27 @@ function MarketRow({ coin, rank, onPress }: { coin: MarketCoin & { price: number
   const isPos = coin.change24h >= 0;
   return (
     <TouchableOpacity style={[styles.row, { borderBottomColor: colors.border }]} onPress={onPress} activeOpacity={0.7}>
-      <View style={styles.rowLeft}>
+      {/* Name column — fixed width */}
+      <View style={[styles.rowLeft, { width: COL.name }]}>
         <Text style={[styles.rowRank, { color: colors.mutedForeground }]}>{rank}</Text>
-        <CoinLogo logo={coin.logo} color={coin.color} size={38} />
-        <View>
+        <CoinLogo logo={coin.logo} color={coin.color} size={36} />
+        <View style={{ flex: 1 }}>
           <Text style={[styles.rowSymbol, { color: colors.foreground }]}>{coin.symbol}</Text>
           <Text style={[styles.rowName, { color: colors.mutedForeground }]} numberOfLines={1}>{coin.name}</Text>
         </View>
       </View>
-      <PriceCell symbol={coin.symbol} price={coin.price} change24h={coin.change24h} />
-      <View style={[styles.changeBadge, { backgroundColor: isPos ? "#00C08718" : "#FF4B4B18" }]}>
+      {/* Price column */}
+      <PriceCell symbol={coin.symbol} price={coin.price} change24h={coin.change24h} width={COL.price} />
+      {/* 24h % column */}
+      <View style={[styles.changeBadge, { width: COL.change, backgroundColor: isPos ? "#00C08718" : "#FF4B4B18" }]}>
         <Text style={[styles.changeText, { color: isPos ? "#00C087" : "#FF4B4B" }]}>
           {isPos ? "+" : ""}{coin.change24h.toFixed(2)}%
         </Text>
       </View>
-      <Text style={[styles.rowVol, { color: colors.mutedForeground }]}>{formatVolume(coin.volume24h)}</Text>
+      {/* Vol column */}
+      <Text style={[styles.rowVol, { width: COL.vol, color: colors.mutedForeground }]}>{formatVolume(coin.volume24h)}</Text>
+      {/* MCap column */}
+      <Text style={[styles.rowVol, { width: COL.mcap, color: colors.mutedForeground }]}>{formatVolume(coin.marketCap)}</Text>
     </TouchableOpacity>
   );
 }
@@ -362,21 +330,16 @@ const styles = StyleSheet.create({
   filterRow: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 12, paddingVertical: 10 },
   filterChip: { paddingHorizontal: 14, paddingVertical: 6, borderRadius: 20 },
   filterText: { fontSize: 12, fontFamily: "Inter_600SemiBold" },
-  listHeader: { flexDirection: "row", alignItems: "center", paddingHorizontal: 16, paddingVertical: 8, borderBottomWidth: StyleSheet.hairlineWidth },
+  listHeader: { flexDirection: "row", alignItems: "center", paddingHorizontal: 10, paddingVertical: 8, borderBottomWidth: StyleSheet.hairlineWidth },
   listHeaderText: { fontSize: 11, fontFamily: "Inter_500Medium" },
-  row: { flexDirection: "row", alignItems: "center", paddingVertical: 12, paddingHorizontal: 12, borderBottomWidth: StyleSheet.hairlineWidth },
-  rowLeft: { flex: 2.5, flexDirection: "row", alignItems: "center", gap: 8 },
-  rowRank: { fontSize: 11, fontFamily: "Inter_400Regular", width: 18, textAlign: "center" },
-  rowSymbol: { fontSize: 14, fontFamily: "Inter_600SemiBold" },
-  rowName: { fontSize: 11, fontFamily: "Inter_400Regular", maxWidth: 70 },
-  priceCell: { flex: 1.5, alignItems: "flex-end", borderRadius: 4, paddingVertical: 2, paddingHorizontal: 4 },
-  rowPrice: { fontSize: 13, fontFamily: "Inter_600SemiBold", textAlign: "right" },
-  changeBadge: { flex: 1, paddingHorizontal: 4, paddingVertical: 3, borderRadius: 5, alignItems: "center", marginHorizontal: 4 },
+  row: { flexDirection: "row", alignItems: "center", paddingVertical: 11, paddingHorizontal: 10, borderBottomWidth: StyleSheet.hairlineWidth },
+  rowLeft: { flexDirection: "row", alignItems: "center", gap: 6 },
+  rowRank: { fontSize: 11, fontFamily: "Inter_400Regular", width: 16, textAlign: "center" },
+  rowSymbol: { fontSize: 13, fontFamily: "Inter_600SemiBold" },
+  rowName: { fontSize: 11, fontFamily: "Inter_400Regular" },
+  priceCell: { alignItems: "flex-end", borderRadius: 4, paddingVertical: 2, paddingHorizontal: 4 },
+  rowPrice: { fontSize: 12, fontFamily: "Inter_600SemiBold", textAlign: "right" },
+  changeBadge: { paddingHorizontal: 4, paddingVertical: 3, borderRadius: 5, alignItems: "center", marginHorizontal: 2 },
   changeText: { fontSize: 11, fontFamily: "Inter_600SemiBold" },
-  rowVol: { flex: 1.2, fontSize: 11, fontFamily: "Inter_400Regular", textAlign: "right" },
-  pagination: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, paddingVertical: 18, paddingHorizontal: 16, borderTopWidth: StyleSheet.hairlineWidth, flexWrap: "wrap" },
-  pageArrow: { width: 34, height: 34, borderRadius: 8, alignItems: "center", justifyContent: "center" },
-  pageBtn: { minWidth: 34, height: 34, borderRadius: 8, alignItems: "center", justifyContent: "center", paddingHorizontal: 10 },
-  pageBtnText: { fontSize: 13, fontFamily: "Inter_600SemiBold" },
-  pageInfo: { fontSize: 11, fontFamily: "Inter_400Regular", marginLeft: 4 },
+  rowVol: { fontSize: 11, fontFamily: "Inter_400Regular", textAlign: "right" },
 });
