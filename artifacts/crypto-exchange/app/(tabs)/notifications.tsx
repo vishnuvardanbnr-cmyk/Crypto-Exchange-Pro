@@ -3,8 +3,10 @@ import * as Haptics from "expo-haptics";
 import React, { useState } from "react";
 import {
   Alert,
+  Modal,
   Platform,
   ScrollView,
+  Share,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -16,13 +18,13 @@ import { useNotifications, NotifType, AppNotification } from "@/context/Notifica
 
 const TYPE_FILTERS: Array<NotifType | "all"> = ["all", "trade", "price", "staking", "system", "security", "promo"];
 
-const TYPE_META: Record<NotifType, { icon: string; color: string; label: string }> = {
-  trade: { icon: "trending-up", color: "#00C087", label: "Trades" },
-  price: { icon: "bar-chart-2", color: "#F0B90B", label: "Price" },
-  staking: { icon: "percent", color: "#9945FF", label: "Staking" },
-  system: { icon: "info", color: "#628EEA", label: "System" },
-  security: { icon: "shield", color: "#FF4B4B", label: "Security" },
-  promo: { icon: "gift", color: "#F7931A", label: "Promos" },
+const TYPE_META: Record<NotifType, { icon: string; color: string; label: string; description: string }> = {
+  trade:    { icon: "trending-up", color: "#00C087", label: "Trades",   description: "Trade executions and order fills" },
+  price:    { icon: "bar-chart-2", color: "#F0B90B", label: "Price",    description: "Price alerts and market movements" },
+  staking:  { icon: "percent",     color: "#9945FF", label: "Staking",  description: "Staking rewards and updates" },
+  system:   { icon: "info",        color: "#628EEA", label: "System",   description: "Account and platform updates" },
+  security: { icon: "shield",      color: "#FF4B4B", label: "Security", description: "Security alerts and login activity" },
+  promo:    { icon: "gift",        color: "#F7931A", label: "Promos",   description: "Promotions and new features" },
 };
 
 function timeAgo(ts: number): string {
@@ -34,7 +36,151 @@ function timeAgo(ts: number): string {
   return new Date(ts).toLocaleDateString();
 }
 
-function NotifCard({ notif, onRead, onDelete }: { notif: AppNotification; onRead: () => void; onDelete: () => void }) {
+function formatFullDate(ts: number): string {
+  return new Date(ts).toLocaleString("en-US", {
+    weekday: "long", year: "numeric", month: "long",
+    day: "numeric", hour: "2-digit", minute: "2-digit",
+  });
+}
+
+// ─── Detail Modal ────────────────────────────────────────────────────────────
+function NotifDetailModal({
+  notif,
+  onClose,
+  onDelete,
+}: {
+  notif: AppNotification | null;
+  onClose: () => void;
+  onDelete: () => void;
+}) {
+  const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
+  if (!notif) return null;
+
+  const meta = TYPE_META[notif.type];
+  const iconName = (notif.icon ?? meta.icon) as any;
+
+  const handleShare = async () => {
+    try {
+      await Share.share({ message: `${notif.title}\n\n${notif.body}` });
+    } catch {}
+  };
+
+  const handleDelete = () => {
+    Alert.alert("Delete Notification", "Remove this notification?", [
+      { text: "Cancel", style: "cancel" },
+      { text: "Delete", style: "destructive", onPress: () => { onDelete(); onClose(); } },
+    ]);
+  };
+
+  return (
+    <Modal visible={!!notif} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
+      <View style={{ flex: 1, backgroundColor: colors.background, paddingBottom: insets.bottom }}>
+
+        {/* Header bar */}
+        <View style={[detailStyles.header, { borderBottomColor: colors.border }]}>
+          <TouchableOpacity
+            onPress={onClose}
+            style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: colors.secondary, alignItems: "center", justifyContent: "center" }}
+          >
+            <Feather name="x" size={18} color={colors.foreground} />
+          </TouchableOpacity>
+          <Text style={[detailStyles.headerTitle, { color: colors.foreground }]}>Notification</Text>
+          <TouchableOpacity
+            onPress={handleShare}
+            style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: colors.secondary, alignItems: "center", justifyContent: "center" }}
+          >
+            <Feather name="share" size={16} color={colors.mutedForeground} />
+          </TouchableOpacity>
+        </View>
+
+        <ScrollView contentContainerStyle={{ padding: 20, gap: 20 }} showsVerticalScrollIndicator={false}>
+
+          {/* Icon + category hero */}
+          <View style={{ alignItems: "center", gap: 16, paddingVertical: 8 }}>
+            <View style={[detailStyles.heroIcon, { backgroundColor: meta.color + "18" }]}>
+              <Feather name={iconName} size={36} color={meta.color} />
+            </View>
+            <View style={{ alignItems: "center", gap: 6 }}>
+              <View style={[detailStyles.typePill, { backgroundColor: meta.color + "18" }]}>
+                <Feather name={meta.icon as any} size={11} color={meta.color} />
+                <Text style={[detailStyles.typePillText, { color: meta.color }]}>{meta.label}</Text>
+              </View>
+              <Text style={{ fontSize: 11, fontFamily: "Inter_500Medium", color: colors.mutedForeground, textAlign: "center" }}>
+                {meta.description}
+              </Text>
+            </View>
+          </View>
+
+          {/* Title + body card */}
+          <View style={[detailStyles.contentCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            <Text style={[detailStyles.notifTitle, { color: colors.foreground }]}>{notif.title}</Text>
+            <View style={[detailStyles.divider, { backgroundColor: colors.border }]} />
+            <Text style={[detailStyles.notifBody, { color: colors.mutedForeground }]}>{notif.body}</Text>
+          </View>
+
+          {/* Metadata grid */}
+          <View style={[detailStyles.metaCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            <View style={detailStyles.metaRow}>
+              <View style={detailStyles.metaItem}>
+                <Text style={[detailStyles.metaLabel, { color: colors.mutedForeground }]}>RECEIVED</Text>
+                <Text style={[detailStyles.metaValue, { color: colors.foreground }]}>{timeAgo(notif.timestamp)}</Text>
+              </View>
+              <View style={[detailStyles.metaDivider, { backgroundColor: colors.border }]} />
+              <View style={detailStyles.metaItem}>
+                <Text style={[detailStyles.metaLabel, { color: colors.mutedForeground }]}>STATUS</Text>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
+                  <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: notif.read ? colors.mutedForeground : colors.primary }} />
+                  <Text style={[detailStyles.metaValue, { color: notif.read ? colors.mutedForeground : colors.primary }]}>
+                    {notif.read ? "Read" : "Unread"}
+                  </Text>
+                </View>
+              </View>
+            </View>
+            <View style={[detailStyles.divider, { backgroundColor: colors.border }]} />
+            <View style={detailStyles.metaItem}>
+              <Text style={[detailStyles.metaLabel, { color: colors.mutedForeground }]}>DATE & TIME</Text>
+              <Text style={[detailStyles.metaValue, { color: colors.foreground }]}>{formatFullDate(notif.timestamp)}</Text>
+            </View>
+          </View>
+
+          {/* Action buttons */}
+          <View style={{ gap: 10 }}>
+            <TouchableOpacity
+              onPress={handleShare}
+              activeOpacity={0.8}
+              style={[detailStyles.actionBtn, { backgroundColor: colors.secondary, borderColor: colors.border }]}
+            >
+              <Feather name="share-2" size={16} color={colors.foreground} />
+              <Text style={[detailStyles.actionBtnText, { color: colors.foreground }]}>Share Notification</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              onPress={handleDelete}
+              activeOpacity={0.8}
+              style={[detailStyles.actionBtn, { backgroundColor: "#FF4B4B12", borderColor: "#FF4B4B30" }]}
+            >
+              <Feather name="trash-2" size={16} color="#FF4B4B" />
+              <Text style={[detailStyles.actionBtnText, { color: "#FF4B4B" }]}>Delete Notification</Text>
+            </TouchableOpacity>
+          </View>
+
+        </ScrollView>
+      </View>
+    </Modal>
+  );
+}
+
+// ─── Notification Card ───────────────────────────────────────────────────────
+function NotifCard({
+  notif,
+  onPress,
+  onDelete,
+}: {
+  notif: AppNotification;
+  onPress: () => void;
+  onDelete: () => void;
+}) {
   const { colors } = useTheme();
   const meta = TYPE_META[notif.type];
   const iconName = (notif.icon ?? meta.icon) as any;
@@ -44,7 +190,7 @@ function NotifCard({ notif, onRead, onDelete }: { notif: AppNotification; onRead
       {!notif.read && <View style={[styles.unreadDot, { backgroundColor: colors.primary }]} />}
       <TouchableOpacity
         style={{ flex: 1, flexDirection: "row", alignItems: "flex-start", gap: 12 }}
-        onPress={() => { onRead(); Haptics.selectionAsync(); }}
+        onPress={() => { onPress(); Haptics.selectionAsync(); }}
         activeOpacity={0.8}
       >
         <View style={[styles.iconWrap, { backgroundColor: meta.color + "18" }]}>
@@ -58,8 +204,14 @@ function NotifCard({ notif, onRead, onDelete }: { notif: AppNotification; onRead
             <Text style={[styles.timeText, { color: colors.mutedForeground }]}>{timeAgo(notif.timestamp)}</Text>
           </View>
           <Text style={[styles.cardBody, { color: colors.mutedForeground }]} numberOfLines={2}>{notif.body}</Text>
-          <View style={[styles.typeBadge, { backgroundColor: meta.color + "18" }]}>
-            <Text style={[styles.typeText, { color: meta.color }]}>{meta.label}</Text>
+          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+            <View style={[styles.typeBadge, { backgroundColor: meta.color + "18" }]}>
+              <Text style={[styles.typeText, { color: meta.color }]}>{meta.label}</Text>
+            </View>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 3 }}>
+              <Text style={{ fontSize: 10, fontFamily: "Inter_500Medium", color: colors.mutedForeground }}>Tap to view</Text>
+              <Feather name="chevron-right" size={10} color={colors.mutedForeground} />
+            </View>
           </View>
         </View>
       </TouchableOpacity>
@@ -76,11 +228,13 @@ function NotifCard({ notif, onRead, onDelete }: { notif: AppNotification; onRead
   );
 }
 
+// ─── Screen ──────────────────────────────────────────────────────────────────
 export default function NotificationsScreen() {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const { notifications, unreadCount, markRead, markAllRead, deleteNotification, clearAll } = useNotifications();
   const [filter, setFilter] = useState<NotifType | "all">("all");
+  const [selected, setSelected] = useState<AppNotification | null>(null);
   const topPad = Platform.OS === "web" ? 67 : insets.top;
 
   const filtered = filter === "all" ? notifications : notifications.filter((n) => n.type === filter);
@@ -96,6 +250,11 @@ export default function NotificationsScreen() {
     return acc;
   }, {});
 
+  const openDetail = (n: AppNotification) => {
+    setSelected(n);
+    markRead(n.id);
+  };
+
   return (
     <View style={[styles.screen, { backgroundColor: colors.background }]}>
       <View style={[styles.header, { paddingTop: topPad, borderBottomColor: colors.border }]}>
@@ -108,7 +267,13 @@ export default function NotificationsScreen() {
               <Text style={[styles.headerBtnText, { color: colors.primary }]}>Mark all read</Text>
             </TouchableOpacity>
           )}
-          <TouchableOpacity style={[styles.headerBtn, { backgroundColor: colors.secondary }]} onPress={() => Alert.alert("Clear all?", "This will delete all notifications.", [{ text: "Cancel", style: "cancel" }, { text: "Clear", style: "destructive", onPress: clearAll }])}>
+          <TouchableOpacity
+            style={[styles.headerBtn, { backgroundColor: colors.secondary }]}
+            onPress={() => Alert.alert("Clear all?", "This will delete all notifications.", [
+              { text: "Cancel", style: "cancel" },
+              { text: "Clear", style: "destructive", onPress: clearAll },
+            ])}
+          >
             <Feather name="trash-2" size={14} color={colors.destructive} />
           </TouchableOpacity>
         </View>
@@ -117,7 +282,9 @@ export default function NotificationsScreen() {
       <View style={[styles.filterRow, { borderBottomColor: colors.border }]}>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterScroll}>
           {TYPE_FILTERS.map((f) => {
-            const count = f === "all" ? notifications.filter((n) => !n.read).length : notifications.filter((n) => n.type === f && !n.read).length;
+            const count = f === "all"
+              ? notifications.filter((n) => !n.read).length
+              : notifications.filter((n) => n.type === f && !n.read).length;
             return (
               <TouchableOpacity
                 key={f}
@@ -153,17 +320,24 @@ export default function NotificationsScreen() {
               <NotifCard
                 key={n.id}
                 notif={n}
-                onRead={() => markRead(n.id)}
-                onDelete={() => { deleteNotification(n.id); Haptics.selectionAsync(); }}
+                onPress={() => openDetail(n)}
+                onDelete={() => deleteNotification(n.id)}
               />
             ))}
           </View>
         ))}
       </ScrollView>
+
+      <NotifDetailModal
+        notif={selected}
+        onClose={() => setSelected(null)}
+        onDelete={() => selected && deleteNotification(selected.id)}
+      />
     </View>
   );
 }
 
+// ─── Styles ──────────────────────────────────────────────────────────────────
 const styles = StyleSheet.create({
   screen: { flex: 1 },
   header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 20, paddingBottom: 12, borderBottomWidth: StyleSheet.hairlineWidth },
@@ -189,4 +363,42 @@ const styles = StyleSheet.create({
   deleteBtn: { padding: 8, marginLeft: 4, alignSelf: "flex-start" },
   emptyTitle: { fontSize: 16, fontFamily: "Inter_600SemiBold" },
   emptyBody: { fontSize: 13, fontFamily: "Inter_400Regular" },
+});
+
+const detailStyles = StyleSheet.create({
+  header: {
+    flexDirection: "row", alignItems: "center", justifyContent: "space-between",
+    paddingHorizontal: 16, paddingVertical: 14, borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  headerTitle: { fontSize: 17, fontFamily: "Inter_700Bold" },
+  heroIcon: {
+    width: 88, height: 88, borderRadius: 28,
+    alignItems: "center", justifyContent: "center",
+  },
+  typePill: {
+    flexDirection: "row", alignItems: "center", gap: 5,
+    paddingHorizontal: 12, paddingVertical: 5, borderRadius: 20,
+  },
+  typePillText: { fontSize: 12, fontFamily: "Inter_700Bold" },
+  contentCard: {
+    borderRadius: 18, borderWidth: StyleSheet.hairlineWidth, overflow: "hidden",
+    padding: 18, gap: 14,
+  },
+  notifTitle: { fontSize: 20, fontFamily: "Inter_700Bold", lineHeight: 26 },
+  notifBody: { fontSize: 15, fontFamily: "Inter_500Medium", lineHeight: 23 },
+  divider: { height: StyleSheet.hairlineWidth },
+  metaCard: {
+    borderRadius: 18, borderWidth: StyleSheet.hairlineWidth, overflow: "hidden",
+    padding: 16, gap: 14,
+  },
+  metaRow: { flexDirection: "row", gap: 0 },
+  metaItem: { flex: 1, gap: 5 },
+  metaDivider: { width: StyleSheet.hairlineWidth, marginHorizontal: 16, alignSelf: "stretch" },
+  metaLabel: { fontSize: 10, fontFamily: "Inter_700Bold", letterSpacing: 0.8 },
+  metaValue: { fontSize: 13, fontFamily: "Inter_600SemiBold" },
+  actionBtn: {
+    flexDirection: "row", alignItems: "center", justifyContent: "center",
+    gap: 10, height: 52, borderRadius: 14, borderWidth: 1,
+  },
+  actionBtnText: { fontSize: 15, fontFamily: "Inter_600SemiBold" },
 });
