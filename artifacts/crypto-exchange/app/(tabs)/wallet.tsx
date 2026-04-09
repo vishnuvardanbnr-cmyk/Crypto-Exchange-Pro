@@ -90,6 +90,7 @@ export default function WalletScreen() {
     scrollRef.current?.scrollTo({ y: 0, animated: false });
   }, []));
   const [activeTab, setActiveTab] = useState<WalletTab>("CEX");
+  const [assetSearch, setAssetSearch] = useState("");
   const [showSeed, setShowSeed] = useState(false);
   const [showTransfer, setShowTransfer] = useState(false);
   const [transferSymbol, setTransferSymbol] = useState("ETH");
@@ -173,7 +174,13 @@ export default function WalletScreen() {
   });
   const dexSource = [...enrichedDex].filter((c) => c.balance > 0).sort((a, b) => b.usdValue - a.usdValue);
 
-  const balances = activeTab === "CEX" ? cexSource : dexSource;
+  const allBalances = activeTab === "CEX" ? cexSource : dexSource;
+  const balances = assetSearch.trim()
+    ? allBalances.filter(c =>
+        c.symbol.toLowerCase().includes(assetSearch.toLowerCase()) ||
+        c.name.toLowerCase().includes(assetSearch.toLowerCase())
+      )
+    : allBalances;
 
   const totalUsd = activeTab === "CEX" ? liveCexTotal : liveDexTotal;
 
@@ -357,9 +364,30 @@ export default function WalletScreen() {
           <View style={styles.sectionHeader}>
             <Text style={[styles.sectionTitle, { color: colors.mutedForeground }]}>
               {activeTab === "CEX"
-                ? `ASSETS · ${cexSource.filter(c => c.balance > 0).length > 0 ? `${cexSource.filter(c => c.balance > 0).length} funded` : `${cexSource.length} supported`}`
-                : `TOKENS · ${dexSource.length}`}
+                ? `ASSETS · ${assetSearch.trim() ? `${balances.length} result${balances.length !== 1 ? "s" : ""}` : cexSource.filter(c => c.balance > 0).length > 0 ? `${cexSource.filter(c => c.balance > 0).length} funded` : `${cexSource.length} supported`}`
+                : `TOKENS · ${balances.length}`}
             </Text>
+          </View>
+
+          <View style={{ marginHorizontal: 16, marginBottom: 8 }}>
+            <View style={[styles.searchBar, { backgroundColor: colors.card, borderColor: colors.border }]}>
+              <Feather name="search" size={15} color={colors.mutedForeground} />
+              <TextInput
+                style={[styles.searchInput, { color: colors.foreground }]}
+                value={assetSearch}
+                onChangeText={(t) => { setAssetSearch(t); }}
+                placeholder="Search assets…"
+                placeholderTextColor={colors.mutedForeground}
+                returnKeyType="search"
+                autoCorrect={false}
+                autoCapitalize="none"
+              />
+              {assetSearch.length > 0 && (
+                <TouchableOpacity onPress={() => setAssetSearch("")} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+                  <Feather name="x-circle" size={15} color={colors.mutedForeground} />
+                </TouchableOpacity>
+              )}
+            </View>
           </View>
 
           {activeTab === "CEX" && walletLoading && userBalances.length === 0 ? (
@@ -391,6 +419,12 @@ export default function WalletScreen() {
               </View>
               <Text style={[styles.emptyTitle, { color: colors.foreground }]}>No tokens yet</Text>
               <Text style={[styles.emptyText, { color: colors.mutedForeground }]}>Move assets from your exchange wallet to get started.</Text>
+            </View>
+          ) : assetSearch.trim() && balances.length === 0 ? (
+            <View style={[styles.emptyState, { paddingVertical: 32 }]}>
+              <Feather name="search" size={28} color={colors.mutedForeground} />
+              <Text style={[styles.emptyTitle, { color: colors.foreground, marginTop: 10 }]}>No results</Text>
+              <Text style={[styles.emptyText, { color: colors.mutedForeground }]}>No assets match "{assetSearch}"</Text>
             </View>
           ) : (
             <View style={[styles.assetList, { backgroundColor: colors.card, marginHorizontal: 16, borderRadius: 16 }]}>
@@ -1381,11 +1415,11 @@ const styles = StyleSheet.create({
   legendItem: { flexDirection: "row", alignItems: "center", gap: 4 },
   legendDot: { width: 7, height: 7, borderRadius: 3.5 },
   legendText: { fontSize: 11, fontFamily: "Inter_400Regular" },
-  searchBar: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, marginTop: 8 },
-  searchInput: { flex: 1, fontSize: 14, fontFamily: "Inter_400Regular" },
   sectionHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingHorizontal: 20, paddingTop: 16, paddingBottom: 8 },
   sectionTitle: { fontSize: 11, fontFamily: "Inter_600SemiBold", letterSpacing: 0.8 },
   sectionAction: { fontSize: 12, fontFamily: "Inter_600SemiBold" },
+  searchBar: { flexDirection: "row", alignItems: "center", gap: 8, borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, paddingHorizontal: 12, paddingVertical: 9 },
+  searchInput: { flex: 1, fontSize: 14, fontFamily: "Inter_400Regular", paddingVertical: 0 },
   assetList: {},
   assetItem: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 14, paddingHorizontal: 16 },
   assetBorder: { borderBottomWidth: StyleSheet.hairlineWidth },
