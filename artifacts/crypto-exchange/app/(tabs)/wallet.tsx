@@ -344,38 +344,6 @@ export default function WalletScreen() {
             </TouchableOpacity>
           )}
 
-          {/* Asset Allocation mini chart */}
-          {balances.length > 0 && (
-            <View style={{ paddingHorizontal: 16, marginBottom: 4 }}>
-              <View style={styles.allocationBar}>
-                {balances.slice(0, 6).map((coin, i) => {
-                  const pct = totalUsd > 0 ? (coin.usdValue / totalUsd) * 100 : 0;
-                  return (
-                    <View
-                      key={coin.symbol}
-                      style={[styles.allocationSegment, {
-                        width: `${pct}%` as any,
-                        backgroundColor: coin.color,
-                        borderRadius: i === 0 ? 3 : i === Math.min(5, balances.length - 1) ? 3 : 0,
-                      }]}
-                    />
-                  );
-                })}
-              </View>
-              <View style={styles.allocationLegend}>
-                {balances.slice(0, 4).map((coin) => (
-                  <View key={coin.symbol} style={styles.legendItem}>
-                    <View style={[styles.legendDot, { backgroundColor: coin.color }]} />
-                    <Text style={[styles.legendText, { color: colors.mutedForeground }]}>{coin.symbol}</Text>
-                  </View>
-                ))}
-                {balances.length > 4 && (
-                  <Text style={[styles.legendText, { color: colors.mutedForeground }]}>+{balances.length - 4} more</Text>
-                )}
-              </View>
-            </View>
-          )}
-
           <View style={styles.sectionHeader}>
             <Text style={[styles.sectionTitle, { color: colors.mutedForeground }]}>
               {activeTab === "CEX"
