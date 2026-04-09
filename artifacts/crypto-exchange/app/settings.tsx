@@ -1,7 +1,7 @@
 import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import { useRouter } from "expo-router";
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   Alert,
   Platform,
@@ -20,6 +20,7 @@ import { useBinance } from "@/context/BinanceContext";
 import { useKraken } from "@/context/KrakenContext";
 import { useActiveExchange, EXCHANGE_META, ExchangeId } from "@/context/ActiveExchangeContext";
 
+const API_BASE = `https://${process.env["EXPO_PUBLIC_DOMAIN"]}`;
 const CURRENCIES = ["USD", "EUR", "GBP", "JPY", "AUD", "CAD", "CHF", "CNY", "SGD", "INR"];
 const LANGUAGES = [
   { code: "en", label: "English" },
@@ -38,6 +39,19 @@ const METHOD_META: Record<AuthMethod, { icon: string; label: string; iconColor: 
   apple: { icon: "smartphone", label: "Apple", iconColor: "#848E9C" },
   phone: { icon: "phone", label: "Phone Number", iconColor: "#0ECB81" },
 };
+
+function KycStatusBadge({ userId }: { userId: string }) {
+  const [level, setLevel] = useState<number>(0);
+  useEffect(() => {
+    fetch(`${API_BASE}/api/kyc/status`, { headers: { "x-user-id": userId } })
+      .then((r) => r.json())
+      .then((d) => setLevel(d.verifiedLevel ?? 0))
+      .catch(() => {});
+  }, [userId]);
+  if (level === 0) return <Text style={{ fontSize: 11, fontFamily: "Inter_500Medium", color: "#848E9C" }}>Not Verified</Text>;
+  if (level === 1) return <Text style={{ fontSize: 11, fontFamily: "Inter_500Medium", color: "#F0B90B" }}>Basic</Text>;
+  return <Text style={{ fontSize: 11, fontFamily: "Inter_500Medium", color: "#0ECB81" }}>Verified</Text>;
+}
 
 function Row({ icon, iconColor, label, value, onPress, danger, right }: {
   icon: string; iconColor?: string; label: string; value?: string;
@@ -256,6 +270,14 @@ export default function SettingsScreen() {
           </Section>
 
           <Section title="SECURITY">
+            <Row icon="user-check" iconColor="#0ECB81" label="Identity Verification" onPress={() => router.push("/kyc")}
+              right={
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                  <KycStatusBadge userId={user.id} />
+                  <Feather name="chevron-right" size={15} color={colors.mutedForeground} />
+                </View>
+              }
+            />
             <SwitchRow icon="shield" iconColor="#628EEA" label="Two-Factor Authentication" value={user.twoFactorEnabled} onChange={(v) => { updateUser({ twoFactorEnabled: v }); if (v) Alert.alert("2FA Enabled", "Two-factor authentication is now active."); }} />
             <Row icon="lock" iconColor="#9945FF" label="Change Password" onPress={() => Alert.alert("Reset Password", "A reset link will be sent to your email.\n\n(Demo mode)")} />
             <Row icon="clock" iconColor="#848E9C" label="Login History" value={new Date(user.lastLogin).toLocaleDateString()} onPress={() => Alert.alert("Last Login", new Date(user.lastLogin).toLocaleString())} />

@@ -141,6 +141,36 @@ export async function initNotifications() {
   }
 }
 
+export async function initKyc() {
+  await query(`
+    CREATE TABLE IF NOT EXISTS kyc_submissions (
+      id SERIAL PRIMARY KEY,
+      user_id VARCHAR(255) NOT NULL,
+      level INTEGER NOT NULL CHECK (level IN (1, 2)),
+      status VARCHAR(20) NOT NULL DEFAULT 'pending'
+        CHECK (status IN ('pending', 'under_review', 'approved', 'rejected')),
+      first_name VARCHAR(100),
+      last_name VARCHAR(100),
+      date_of_birth VARCHAR(20),
+      nationality VARCHAR(100),
+      country VARCHAR(100),
+      address TEXT,
+      document_type VARCHAR(30),
+      document_front TEXT,
+      document_back TEXT,
+      selfie TEXT,
+      rejection_reason TEXT,
+      reviewed_by VARCHAR(255),
+      reviewed_at TIMESTAMPTZ,
+      created_at TIMESTAMPTZ DEFAULT NOW(),
+      updated_at TIMESTAMPTZ DEFAULT NOW()
+    )
+  `);
+  await query(`
+    CREATE INDEX IF NOT EXISTS kyc_user_id_idx ON kyc_submissions (user_id)
+  `);
+}
+
 export async function initAdminUsers() {
   await query(`
     CREATE TABLE IF NOT EXISTS admin_users (

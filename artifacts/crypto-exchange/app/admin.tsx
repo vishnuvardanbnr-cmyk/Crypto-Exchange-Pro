@@ -41,7 +41,7 @@ type WithdrawalRow = { id: number; user_id: string; coin: string; amount: string
 type AddressRow = { id: number; coin: string; network: string; address: string; memo?: string; label?: string };
 type UserAddressRow = { id: number; user_id: string; coin: string; network: string; address: string; memo?: string; created_at: string };
 
-type Panel = "menu" | "credit" | "tradableCoins" | "userAddresses" | "addresses" | "deposits" | "withdrawals" | "p2pAds" | "p2pOrders" | "p2pVerified";
+type Panel = "menu" | "credit" | "tradableCoins" | "userAddresses" | "addresses" | "deposits" | "withdrawals" | "p2pAds" | "p2pOrders" | "p2pVerified" | "kyc";
 
 export default function AdminScreen() {
   const { colors } = useTheme();
@@ -117,6 +117,7 @@ export default function AdminScreen() {
   if (panel === "p2pAds") return <P2PAdsPanel colors={colors} insets={insets} onBack={() => setPanel("menu")} topPad={topPad} />;
   if (panel === "p2pOrders") return <P2POrdersPanel colors={colors} insets={insets} onBack={() => setPanel("menu")} topPad={topPad} />;
   if (panel === "p2pVerified") return <P2PVerifiedPanel colors={colors} insets={insets} onBack={() => setPanel("menu")} topPad={topPad} />;
+  if (panel === "kyc") return <KycAdminPanel colors={colors} insets={insets} onBack={() => setPanel("menu")} topPad={topPad} />;
 
   return (
     <View style={[styles.screen, { backgroundColor: colors.background }]}>
@@ -138,6 +139,7 @@ export default function AdminScreen() {
         <Text style={[styles.sectionLabel, { color: colors.mutedForeground, marginTop: 8 }]}>REQUESTS</Text>
         <MenuCard icon="arrow-down-circle" iconColor="#628EEA" title="Deposit Requests" desc="View user deposit submissions" onPress={() => setPanel("deposits")} colors={colors} />
         <MenuCard icon="arrow-up-circle" iconColor="#9945FF" title="Withdrawal Requests" desc="View and process withdrawal requests" onPress={() => setPanel("withdrawals")} colors={colors} />
+        <MenuCard icon="user-check" iconColor="#0ECB81" title="KYC Verification" desc="Review and approve identity verification submissions" onPress={() => setPanel("kyc")} colors={colors} />
         <Text style={[styles.sectionLabel, { color: colors.mutedForeground, marginTop: 8 }]}>P2P TRADING</Text>
         <MenuCard icon="shield" iconColor="#F0B90B" title="Verified Traders" desc="Grant or revoke the verified badge for P2P merchants" onPress={() => setPanel("p2pVerified")} colors={colors} />
         <MenuCard icon="users" iconColor="#F0B90B" title="P2P Ads" desc="View, pause or remove all P2P advertisements" onPress={() => setPanel("p2pAds")} colors={colors} />
@@ -1076,6 +1078,188 @@ function InputField({ label, value, onChange, placeholder, colors, autoCapitaliz
     </View>
   );
 }
+
+function KycAdminPanel({ colors, insets, onBack, topPad }: any) {
+  const [items, setItems] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [filterStatus, setFilterStatus] = useState("pending");
+  const [filterLevel, setFilterLevel] = useState<number | null>(null);
+  const [selected, setSelected] = useState<any | null>(null);
+  const [rejReason, setRejReason] = useState("");
+  const [acting, setActing] = useState(false);
+
+  const load = async () => {
+    setLoading(true);
+    try {
+      let url = `/api/admin/kyc?status=${filterStatus}`;
+      if (filterLevel) url += `&level=${filterLevel}`;
+      const data = await adminFetch(url);
+      setItems(data.submissions ?? []);
+    } catch {}
+    setLoading(false);
+  };
+
+  useEffect(() => { load(); }, [filterStatus, filterLevel]);
+
+  const act = async (id: number, action: "approve" | "reject") => {
+    setActing(true);
+    try {
+      await adminFetch(`/api/admin/kyc/${id}/${action}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: action === "reject" ? JSON.stringify({ reason: rejReason || "Does not meet requirements" }) : "{}",
+      });
+      setSelected(null);
+      setRejReason("");
+      load();
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    } catch { Alert.alert("Error", "Action failed."); }
+    setActing(false);
+  };
+
+  if (selected) {
+    const s = STATUS_COLORS[selected.status as keyof typeof STATUS_COLORS] ?? "#848E9C";
+    return (
+      <View style={[styles.screen, { backgroundColor: colors.background }]}>
+        <View style={[styles.header, { paddingTop: topPad, backgroundColor: colors.card, borderBottomColor: colors.border }]}>
+          <TouchableOpacity onPress={() => { setSelected(null); setRejReason(""); }} style={styles.backBtn}><Feather name="arrow-left" size={20} color={colors.foreground} /></TouchableOpacity>
+          <Text style={[styles.headerTitle, { color: colors.foreground }]}>KYC Details</Text>
+          <View style={{ width: 40 }} />
+        </View>
+        <ScrollView contentContainerStyle={{ padding: 16, gap: 14 }}>
+          <View style={{ borderRadius: 14, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card, padding: 14, gap: 8 }}>
+            <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+              <Text style={{ fontSize: 15, fontFamily: "Inter_700Bold", color: colors.foreground }}>Level {selected.level} — {selected.first_name} {selected.last_name}</Text>
+              <View style={{ backgroundColor: s + "18", borderRadius: 8, paddingHorizontal: 10, paddingVertical: 4 }}>
+                <Text style={{ fontSize: 11, fontFamily: "Inter_600SemiBold", color: s, textTransform: "capitalize" }}>{selected.status.replace("_", " ")}</Text>
+              </View>
+            </View>
+            <Text style={{ fontSize: 12, fontFamily: "Inter_400Regular", color: colors.mutedForeground }}>User ID: {selected.user_id}</Text>
+            {[
+              ["Date of Birth", selected.date_of_birth],
+              ["Nationality", selected.nationality],
+              ["Country", selected.country],
+              ["Document", selected.document_type?.replace("_", " ")],
+            ].filter(([, v]) => !!v).map(([k, v]) => (
+              <View key={k as string} style={{ flexDirection: "row", gap: 8 }}>
+                <Text style={{ fontSize: 11, fontFamily: "Inter_600SemiBold", color: colors.mutedForeground, width: 100 }}>{k}:</Text>
+                <Text style={{ fontSize: 11, fontFamily: "Inter_400Regular", color: colors.foreground, textTransform: "capitalize", flex: 1 }}>{v}</Text>
+              </View>
+            ))}
+            <Text style={{ fontSize: 11, color: colors.mutedForeground }}>Submitted: {new Date(selected.created_at).toLocaleString()}</Text>
+            {selected.rejection_reason && (
+              <View style={{ borderRadius: 8, backgroundColor: "#F6465D10", padding: 10 }}>
+                <Text style={{ fontSize: 11, color: "#F6465D" }}>Rejection: {selected.rejection_reason}</Text>
+              </View>
+            )}
+          </View>
+
+          {(selected.status === "pending" || selected.status === "under_review") && (
+            <>
+              <View style={{ borderRadius: 12, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card, paddingHorizontal: 14, paddingTop: 10, paddingBottom: 12 }}>
+                <Text style={[styles.inputLabel, { color: colors.mutedForeground }]}>REJECTION REASON (if rejecting)</Text>
+                <TextInput
+                  style={[styles.inputField, { color: colors.foreground }]}
+                  placeholder="e.g. Image unclear, ID expired..."
+                  placeholderTextColor={colors.mutedForeground}
+                  value={rejReason}
+                  onChangeText={setRejReason}
+                  multiline
+                />
+              </View>
+              <View style={{ flexDirection: "row", gap: 10 }}>
+                <TouchableOpacity
+                  onPress={() => act(selected.id, "reject")}
+                  disabled={acting}
+                  style={{ flex: 1, borderRadius: 12, paddingVertical: 14, alignItems: "center", backgroundColor: "#F6465D15", borderWidth: 1, borderColor: "#F6465D30", opacity: acting ? 0.7 : 1 }}
+                  activeOpacity={0.85}
+                >
+                  <Text style={{ fontSize: 14, fontFamily: "Inter_700Bold", color: "#F6465D" }}>Reject</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={() => act(selected.id, "approve")}
+                  disabled={acting}
+                  style={{ flex: 1, borderRadius: 12, paddingVertical: 14, alignItems: "center", backgroundColor: "#0ECB8115", borderWidth: 1, borderColor: "#0ECB8130", opacity: acting ? 0.7 : 1 }}
+                  activeOpacity={0.85}
+                >
+                  <Text style={{ fontSize: 14, fontFamily: "Inter_700Bold", color: "#0ECB81" }}>Approve</Text>
+                </TouchableOpacity>
+              </View>
+            </>
+          )}
+        </ScrollView>
+      </View>
+    );
+  }
+
+  return (
+    <View style={[styles.screen, { backgroundColor: colors.background }]}>
+      <View style={[styles.header, { paddingTop: topPad, backgroundColor: colors.card, borderBottomColor: colors.border }]}>
+        <TouchableOpacity onPress={onBack} style={styles.backBtn}><Feather name="arrow-left" size={20} color={colors.foreground} /></TouchableOpacity>
+        <Text style={[styles.headerTitle, { color: colors.foreground }]}>KYC Verification</Text>
+        <TouchableOpacity onPress={load} style={styles.backBtn}><Feather name="refresh-cw" size={16} color={colors.foreground} /></TouchableOpacity>
+      </View>
+      <View style={{ flexDirection: "row", gap: 8, padding: 12, flexWrap: "wrap" }}>
+        {(["pending", "under_review", "approved", "rejected"] as const).map((s) => (
+          <TouchableOpacity key={s} onPress={() => setFilterStatus(s)} style={{ paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8, borderWidth: 1, borderColor: filterStatus === s ? "#F0B90B" : colors.border, backgroundColor: filterStatus === s ? "#F0B90B15" : colors.card }}>
+            <Text style={{ fontSize: 11, fontFamily: "Inter_600SemiBold", color: filterStatus === s ? "#F0B90B" : colors.mutedForeground, textTransform: "capitalize" }}>{s.replace("_", " ")}</Text>
+          </TouchableOpacity>
+        ))}
+        {([null, 1, 2] as const).map((l) => (
+          <TouchableOpacity key={String(l)} onPress={() => setFilterLevel(l)} style={{ paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8, borderWidth: 1, borderColor: filterLevel === l ? colors.primary : colors.border, backgroundColor: filterLevel === l ? colors.primary + "15" : colors.card }}>
+            <Text style={{ fontSize: 11, fontFamily: "Inter_600SemiBold", color: filterLevel === l ? colors.primary : colors.mutedForeground }}>{l === null ? "All Levels" : `Level ${l}`}</Text>
+          </TouchableOpacity>
+        ))}
+      </View>
+      {loading ? (
+        <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}><ActivityIndicator color={colors.primary} /></View>
+      ) : items.length === 0 ? (
+        <View style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: 8 }}>
+          <Feather name="user-check" size={36} color={colors.mutedForeground} />
+          <Text style={{ fontSize: 14, fontFamily: "Inter_400Regular", color: colors.mutedForeground }}>No submissions found</Text>
+        </View>
+      ) : (
+        <ScrollView contentContainerStyle={{ padding: 12, gap: 10 }}>
+          {items.map((item) => {
+            const sc = STATUS_COLORS[item.status as keyof typeof STATUS_COLORS] ?? "#848E9C";
+            return (
+              <TouchableOpacity
+                key={item.id}
+                onPress={() => setSelected(item)}
+                style={{ borderRadius: 14, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card, padding: 14 }}
+                activeOpacity={0.85}
+              >
+                <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                    <View style={{ width: 34, height: 34, borderRadius: 10, backgroundColor: sc + "18", alignItems: "center", justifyContent: "center" }}>
+                      <Text style={{ fontSize: 12, fontFamily: "Inter_700Bold", color: sc }}>L{item.level}</Text>
+                    </View>
+                    <View>
+                      <Text style={{ fontSize: 14, fontFamily: "Inter_600SemiBold", color: colors.foreground }}>{item.first_name ?? "—"} {item.last_name ?? ""}</Text>
+                      <Text style={{ fontSize: 11, fontFamily: "Inter_400Regular", color: colors.mutedForeground }}>{item.user_id.substring(0, 16)}…</Text>
+                    </View>
+                  </View>
+                  <View style={{ backgroundColor: sc + "18", borderRadius: 8, paddingHorizontal: 8, paddingVertical: 3 }}>
+                    <Text style={{ fontSize: 10, fontFamily: "Inter_600SemiBold", color: sc, textTransform: "capitalize" }}>{item.status.replace("_", " ")}</Text>
+                  </View>
+                </View>
+                <View style={{ flexDirection: "row", gap: 12 }}>
+                  {item.nationality && <Text style={{ fontSize: 11, color: colors.mutedForeground }}>🌍 {item.nationality}</Text>}
+                  {item.document_type && <Text style={{ fontSize: 11, color: colors.mutedForeground }}>📄 {item.document_type.replace("_", " ")}</Text>}
+                  <Text style={{ fontSize: 11, color: colors.mutedForeground }}>{new Date(item.created_at).toLocaleDateString()}</Text>
+                </View>
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
+      )}
+    </View>
+  );
+}
+
+const STATUS_COLORS: Record<string, string> = {
+  pending: "#F0B90B", under_review: "#628EEA", approved: "#0ECB81", rejected: "#F6465D",
+};
 
 function StatusBadge({ status }: { status: string }) {
   const color = status === "pending" ? "#F0B90B" : status === "approved" ? "#0ECB81" : "#F6465D";

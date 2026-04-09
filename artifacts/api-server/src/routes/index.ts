@@ -13,6 +13,7 @@ import p2pRouter from "./p2p";
 import adminP2pRouter from "./adminP2p";
 import notificationsRouter from "./notifications";
 import authRouter from "./auth";
+import kycRouter from "./kyc";
 
 const router: IRouter = Router();
 
@@ -30,5 +31,6 @@ router.use(p2pRouter);
 router.use(adminP2pRouter);
 router.use(notificationsRouter);
 router.use(authRouter);
+router.use(kycRouter);
 
 export default router;
