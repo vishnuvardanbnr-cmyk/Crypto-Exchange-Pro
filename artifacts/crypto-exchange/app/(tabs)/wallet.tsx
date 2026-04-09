@@ -66,20 +66,6 @@ export default function WalletScreen() {
     });
   }, [binanceConnected, getAccount]));
 
-  // DEX (paper/DeFi) balances — still simulated
-  const liveDexTotal = dexBalances.reduce((sum, coin) => {
-    const lp = getPrice(coin.symbol);
-    const price = lp > 0 ? lp : (coin.balance > 0 ? coin.usdValue / coin.balance : 0);
-    return sum + coin.balance * price;
-  }, 0) || totalDexUsd;
-
-  const enrichedDex = dexBalances.map((coin) => {
-    const lp = getPrice(coin.symbol);
-    if (lp <= 0 || coin.balance <= 0) return coin;
-    return { ...coin, usdValue: coin.balance * lp };
-  });
-
-  // CEX — real exchange balances only (Binance / Kraken)
   const COIN_COLORS: Record<string, string> = {
     BTC: "#F7931A", ETH: "#627EEA", BNB: "#F0B90B", USDT: "#26A17B", USDC: "#2775CA",
     SOL: "#9945FF", XRP: "#346AA9", ADA: "#0033AD", DOGE: "#C3A634", AVAX: "#E84142",
@@ -87,21 +73,49 @@ export default function WalletScreen() {
     ATOM: "#6F7390", UNI: "#FF007A", NEAR: "#00C08B", ARB: "#28A0F0", OP: "#FF0420",
     APT: "#00BCD4", SUI: "#4CA3FF", INJ: "#00A3FF", BUSD: "#F0B90B",
   };
-  type LiveAsset = { symbol: string; name: string; balance: number; usdValue: number; change24h: number; color: string; logo: string };
-  const liveAssets: LiveAsset[] = binanceBalances.map((b) => {
+
+  // Paper/demo CEX portfolio (WalletContext) — shown when no exchange is connected
+  const enrichedCex = cexBalances.map((coin) => {
+    const lp = getPrice(coin.symbol);
+    const color = COIN_COLORS[coin.symbol] ?? coin.color;
+    if (lp <= 0 || coin.balance <= 0) return { ...coin, color };
+    return { ...coin, usdValue: coin.balance * lp, color };
+  });
+  const livePaperCexTotal = enrichedCex.reduce((sum, coin) => {
+    const lp = getPrice(coin.symbol);
+    const price = lp > 0 ? lp : (coin.balance > 0 ? coin.usdValue / coin.balance : 0);
+    return sum + coin.balance * price;
+  }, 0) || totalCexUsd;
+
+  // DEX (paper/DeFi) balances
+  const liveDexTotal = dexBalances.reduce((sum, coin) => {
+    const lp = getPrice(coin.symbol);
+    const price = lp > 0 ? lp : (coin.balance > 0 ? coin.usdValue / coin.balance : 0);
+    return sum + coin.balance * price;
+  }, 0) || totalDexUsd;
+  const enrichedDex = dexBalances.map((coin) => {
+    const lp = getPrice(coin.symbol);
+    if (lp <= 0 || coin.balance <= 0) return coin;
+    return { ...coin, usdValue: coin.balance * lp };
+  });
+
+  // Real exchange balances (Binance / Kraken) — shown when connected
+  const liveAssets = binanceBalances.map((b) => {
     const total = parseFloat(b.free) + parseFloat(b.locked);
     const lp = getPrice(b.asset);
     const usdValue = lp > 0 ? total * lp : 0;
     const color = COIN_COLORS[b.asset] ?? "#848E9C";
     return { symbol: b.asset, name: b.asset, balance: total, usdValue, change24h: 0, color, logo: "" };
   }).filter((a) => a.balance > 0);
+  const liveExchangeTotal = liveAssets.reduce((s, a) => s + a.usdValue, 0);
 
-  const liveCexTotal = liveAssets.reduce((s, a) => s + a.usdValue, 0);
-
-  const rawBalances = activeTab === "CEX"
+  // CEX tab: real balances when connected, demo portfolio when not
+  const cexSource = binanceConnected
     ? liveAssets.sort((a, b) => b.usdValue - a.usdValue)
-    : [...enrichedDex].filter((c) => c.balance > 0).sort((a, b) => b.usdValue - a.usdValue);
+    : [...enrichedCex].filter((c) => c.balance > 0).sort((a, b) => b.usdValue - a.usdValue);
+  const dexSource = [...enrichedDex].filter((c) => c.balance > 0).sort((a, b) => b.usdValue - a.usdValue);
 
+  const rawBalances = activeTab === "CEX" ? cexSource : dexSource;
   const balances = assetSearch.trim()
     ? rawBalances.filter((c) =>
         c.symbol.toLowerCase().includes(assetSearch.toLowerCase()) ||
@@ -109,9 +123,11 @@ export default function WalletScreen() {
       )
     : rawBalances;
 
-  const totalUsd = activeTab === "CEX" ? liveCexTotal : liveDexTotal;
-  const change24h = 0;
-  const changeUsd = 0;
+  const totalUsd = activeTab === "CEX"
+    ? (binanceConnected ? liveExchangeTotal : livePaperCexTotal)
+    : liveDexTotal;
+  const paperChange24h = 2.4;
+  const paperChangeUsd = (livePaperCexTotal * paperChange24h) / 100;
 
   const handleTransfer = (symbol: string, amount: number) => {
     const bal = cexBalances.find((c) => c.symbol === symbol);
@@ -197,48 +213,66 @@ export default function WalletScreen() {
                   {activeTab === "CEX" ? "Exchange Balance" : "DeFi Wallet Balance"}
                 </Text>
                 <View style={styles.balanceRow}>
-                  {activeTab === "CEX" && binanceLoading ? (
+                  {activeTab === "CEX" && binanceConnected && binanceLoading ? (
                     <ActivityIndicator color={colors.primary} size="small" style={{ marginTop: 4 }} />
                   ) : (
                     <Text style={[styles.balanceValue, { color: colors.foreground }]}>
-                      {hideBalance ? "••••••" : !binanceConnected && activeTab === "CEX" ? "$0.00" : `$${totalUsd.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+                      {hideBalance ? "••••••" : `$${totalUsd.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
                     </Text>
                   )}
                   <TouchableOpacity onPress={() => setHideBalance(!hideBalance)} style={{ marginLeft: 8 }}>
                     <Feather name={hideBalance ? "eye-off" : "eye"} size={16} color={colors.mutedForeground} />
                   </TouchableOpacity>
                 </View>
-                {activeTab === "CEX" && !binanceConnected && !hideBalance && (
-                  <Text style={{ fontSize: 12, fontFamily: "Inter_400Regular", color: colors.mutedForeground, marginTop: 4 }}>
-                    Connect an exchange to view real balance
-                  </Text>
-                )}
-                {activeTab === "DEX" && !hideBalance && (
+                {!hideBalance && (activeTab === "DEX" || !binanceConnected) && (
                   <View style={styles.changeRow}>
                     <Feather name="trending-up" size={12} color={colors.success} />
-                    <Text style={[styles.changeText, { color: colors.success }]}>+{change24h}%</Text>
-                    <Text style={[styles.changeUsd, { color: colors.mutedForeground }]}>+${changeUsd.toFixed(2)} today</Text>
+                    <Text style={[styles.changeText, { color: colors.success }]}>+{paperChange24h}%</Text>
+                    <Text style={[styles.changeUsd, { color: colors.mutedForeground }]}>+${paperChangeUsd.toFixed(2)} today</Text>
                   </View>
                 )}
               </View>
               <View style={{ alignItems: "flex-end", gap: 6 }}>
                 {activeTab === "CEX" ? (
-                  <View style={[styles.walletTypeBadge, { backgroundColor: colors.primary + "20" }]}>
-                    <Feather name="server" size={14} color={colors.primary} />
-                    <Text style={[styles.walletTypeText, { color: colors.primary }]}>Custodial</Text>
-                  </View>
+                  binanceConnected ? (
+                    <View style={[styles.walletTypeBadge, { backgroundColor: (exchangeMeta.color ?? colors.primary) + "25" }]}>
+                      <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: exchangeMeta.color ?? colors.primary }} />
+                      <Text style={[styles.walletTypeText, { color: exchangeMeta.color ?? colors.primary }]}>{exchangeMeta.name}</Text>
+                    </View>
+                  ) : (
+                    <View style={[styles.walletTypeBadge, { backgroundColor: "#848E9C22" }]}>
+                      <Feather name="box" size={13} color="#848E9C" />
+                      <Text style={[styles.walletTypeText, { color: "#848E9C" }]}>Demo</Text>
+                    </View>
+                  )
                 ) : (
                   <View style={[styles.walletTypeBadge, { backgroundColor: colors.success + "20" }]}>
                     <Feather name="shield" size={14} color={colors.success} />
                     <Text style={[styles.walletTypeText, { color: colors.success }]}>Self-Custody</Text>
                   </View>
                 )}
-                <View style={[styles.liveBadge, { backgroundColor: connected ? "#00C08718" : colors.secondary }]}>
-                  <View style={[styles.liveDotSmall, { backgroundColor: connected ? "#00C087" : "#888" }]} />
-                  <Text style={[styles.liveBadgeText, { color: connected ? "#00C087" : colors.mutedForeground }]}>
-                    {connected ? "Live" : "Loading"}
-                  </Text>
-                </View>
+                {activeTab === "CEX" && binanceConnected ? (
+                  <View style={[styles.liveBadge, { backgroundColor: "#0ECB8118" }]}>
+                    <View style={[styles.liveDotSmall, { backgroundColor: "#0ECB81" }]} />
+                    <Text style={[styles.liveBadgeText, { color: "#0ECB81" }]}>Live</Text>
+                  </View>
+                ) : activeTab === "CEX" ? (
+                  <TouchableOpacity
+                    style={[styles.liveBadge, { backgroundColor: colors.primary + "22" }]}
+                    onPress={() => router.push("/settings")}
+                    activeOpacity={0.8}
+                  >
+                    <Feather name="link" size={10} color={colors.primary} />
+                    <Text style={[styles.liveBadgeText, { color: colors.primary }]}>Connect</Text>
+                  </TouchableOpacity>
+                ) : (
+                  <View style={[styles.liveBadge, { backgroundColor: connected ? "#00C08718" : colors.secondary }]}>
+                    <View style={[styles.liveDotSmall, { backgroundColor: connected ? "#00C087" : "#888" }]} />
+                    <Text style={[styles.liveBadgeText, { color: connected ? "#00C087" : colors.mutedForeground }]}>
+                      {connected ? "Live" : "Loading"}
+                    </Text>
+                  </View>
+                )}
               </View>
             </View>
 
@@ -335,25 +369,7 @@ export default function WalletScreen() {
 
           {balances.length === 0 ? (
             <View style={styles.emptyState}>
-              {activeTab === "CEX" && !binanceConnected ? (
-                <>
-                  <View style={{ width: 72, height: 72, borderRadius: 36, backgroundColor: colors.card, alignItems: "center", justifyContent: "center", marginBottom: 16 }}>
-                    <Feather name="link" size={32} color={colors.mutedForeground} />
-                  </View>
-                  <Text style={[styles.emptyTitle, { color: colors.foreground }]}>No exchange connected</Text>
-                  <Text style={[styles.emptyText, { color: colors.mutedForeground }]}>
-                    Connect your Binance or Kraken account in Settings to see your real balance here.
-                  </Text>
-                  <TouchableOpacity
-                    style={[styles.emptyBtn, { backgroundColor: colors.primary }]}
-                    onPress={() => router.push("/settings")}
-                    activeOpacity={0.88}
-                  >
-                    <Feather name="settings" size={14} color={colors.primaryForeground} />
-                    <Text style={[styles.emptyBtnText, { color: colors.primaryForeground }]}>Go to Settings</Text>
-                  </TouchableOpacity>
-                </>
-              ) : activeTab === "CEX" && binanceConnected && binanceLoading ? (
+              {activeTab === "CEX" && binanceConnected && binanceLoading ? (
                 <ActivityIndicator color={colors.primary} size="large" />
               ) : (
                 <>
@@ -364,7 +380,9 @@ export default function WalletScreen() {
                   <Text style={[styles.emptyText, { color: colors.mutedForeground }]}>
                     {assetSearch
                       ? `No currency matches "${assetSearch}"`
-                      : "Move assets from your exchange wallet to get started."}
+                      : activeTab === "DEX"
+                      ? "Move assets from your exchange wallet to get started."
+                      : "Buy or deposit crypto to get started."}
                   </Text>
                 </>
               )}
