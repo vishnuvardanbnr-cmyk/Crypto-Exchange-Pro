@@ -96,6 +96,9 @@ export default function WalletScreen() {
   const [hideBalance, setHideBalance] = useState(false);
   const [showDeposit, setShowDeposit] = useState(false);
   const [showWithdraw, setShowWithdraw] = useState(false);
+  const [selectedAsset, setSelectedAsset] = useState<any>(null);
+  const [depositDefaultCoin, setDepositDefaultCoin] = useState("");
+  const [withdrawDefaultCoin, setWithdrawDefaultCoin] = useState("");
 
   const COIN_COLORS: Record<string, string> = {
     BTC: "#F7931A", ETH: "#627EEA", BNB: "#F0B90B", USDT: "#26A17B", USDC: "#2775CA",
@@ -386,9 +389,12 @@ export default function WalletScreen() {
             <View style={[styles.assetList, { backgroundColor: colors.card, marginHorizontal: 16, borderRadius: 16 }]}>
               {balances.map((coin, index) => {
                 const hasBalance = coin.balance > 0;
+                const liveP = getPrice(coin.symbol);
                 return (
-                  <View
+                  <TouchableOpacity
                     key={coin.symbol}
+                    activeOpacity={0.65}
+                    onPress={() => setSelectedAsset({ ...coin, livePrice: liveP > 0 ? liveP : coin.price ?? 0 })}
                     style={[
                       styles.assetItem,
                       { borderBottomColor: colors.border },
@@ -416,7 +422,8 @@ export default function WalletScreen() {
                         </View>
                       </View>
                     </View>
-                  </View>
+                    <Feather name="chevron-right" size={15} color={colors.border} style={{ marginLeft: 4 }} />
+                  </TouchableOpacity>
                 );
               })}
             </View>
@@ -466,10 +473,20 @@ export default function WalletScreen() {
       />
 
       {/* Deposit modal */}
-      <DepositModal visible={showDeposit} coins={tradableCoins} onClose={() => setShowDeposit(false)} />
+      <AssetActionSheet
+        asset={selectedAsset}
+        colors={colors}
+        onClose={() => setSelectedAsset(null)}
+        onDeposit={(sym) => { setSelectedAsset(null); setDepositDefaultCoin(sym); setShowDeposit(true); }}
+        onWithdraw={(sym) => { setSelectedAsset(null); setWithdrawDefaultCoin(sym); setShowWithdraw(true); }}
+        onTrade={(sym) => { setSelectedAsset(null); router.push({ pathname: "/(tabs)/trade", params: { symbol: sym } } as any); }}
+        onSwap={() => { setSelectedAsset(null); router.push("/(tabs)/swap" as any); }}
+      />
+
+      <DepositModal visible={showDeposit} coins={tradableCoins} defaultCoin={depositDefaultCoin} onClose={() => { setShowDeposit(false); setDepositDefaultCoin(""); }} />
 
       {/* Withdraw modal */}
-      <WithdrawModal visible={showWithdraw} onClose={() => setShowWithdraw(false)} />
+      <WithdrawModal visible={showWithdraw} defaultCoin={withdrawDefaultCoin} onClose={() => { setShowWithdraw(false); setWithdrawDefaultCoin(""); }} />
     </View>
   );
 }
@@ -756,8 +773,122 @@ function NetworkSelectList({ networks, coin, mode, onSelect }: {
   );
 }
 
+// ─── AssetActionSheet ───────────────────────────────────────────────────────
+function AssetActionSheet({ asset, colors, onClose, onDeposit, onWithdraw, onTrade, onSwap }: {
+  asset: any; colors: any; onClose: () => void;
+  onDeposit: (sym: string) => void;
+  onWithdraw: (sym: string) => void;
+  onTrade: (sym: string) => void;
+  onSwap: () => void;
+}) {
+  const { getPrice, getTicker } = useLivePrice();
+  if (!asset) return null;
+  const liveP = getPrice(asset.symbol);
+  const price = liveP > 0 ? liveP : asset.livePrice ?? 0;
+  const ticker = getTicker(asset.symbol);
+  const change = ticker?.change24h ?? asset.change24h ?? 0;
+  const isPos = change >= 0;
+  const hasBalance = asset.balance > 0;
+  const usdVal = hasBalance ? asset.balance * (price > 0 ? price : 1) : 0;
+  const isStable = asset.symbol === "USDT" || asset.symbol === "USDC";
+
+  const actions = [
+    { icon: "trending-up", label: "Trade",    sublabel: "Spot market",   color: "#F0B90B", onPress: () => onTrade(asset.symbol) },
+    { icon: "repeat",      label: "Swap",     sublabel: "Instant swap",  color: "#2775CA", onPress: onSwap },
+    { icon: "arrow-down-circle", label: "Deposit",  sublabel: "Add funds",     color: "#0ECB81", onPress: () => onDeposit(asset.symbol) },
+    { icon: "arrow-up-circle",   label: "Withdraw", sublabel: "Send to wallet", color: "#F6465D", onPress: () => onWithdraw(asset.symbol) },
+  ];
+
+  return (
+    <Modal visible={!!asset} transparent animationType="slide" onRequestClose={onClose}>
+      <View style={{ flex: 1, justifyContent: "flex-end", backgroundColor: "#00000070" }}>
+        <TouchableOpacity style={{ flex: 1 }} activeOpacity={1} onPress={onClose} />
+        <View style={{ backgroundColor: colors.card, borderTopLeftRadius: 24, borderTopRightRadius: 24 }}>
+          {/* Handle bar */}
+          <View style={{ alignItems: "center", paddingTop: 12, paddingBottom: 4 }}>
+            <View style={{ width: 36, height: 4, borderRadius: 2, backgroundColor: colors.border }} />
+          </View>
+
+          {/* Coin header */}
+          <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 20, paddingVertical: 16, gap: 14,
+            borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border }}>
+            <View style={{ width: 52, height: 52, borderRadius: 26, backgroundColor: asset.color + "22",
+              alignItems: "center", justifyContent: "center" }}>
+              <Text style={{ fontSize: 22, fontFamily: "Inter_700Bold", color: asset.color }}>{asset.logo || asset.symbol[0]}</Text>
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={{ fontSize: 18, fontFamily: "Inter_700Bold", color: colors.foreground }}>{asset.symbol}</Text>
+              <Text style={{ fontSize: 13, fontFamily: "Inter_400Regular", color: colors.mutedForeground }}>{asset.name}</Text>
+            </View>
+            <View style={{ alignItems: "flex-end", gap: 3 }}>
+              <Text style={{ fontSize: 17, fontFamily: "Inter_700Bold", color: colors.foreground }}>
+                {price > 0 ? `$${price.toLocaleString("en-US", { minimumFractionDigits: price > 1 ? 2 : 4 })}` : "—"}
+              </Text>
+              {!isStable && (
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 3,
+                  backgroundColor: isPos ? "#0ECB8118" : "#F6465D18", borderRadius: 6, paddingHorizontal: 7, paddingVertical: 3 }}>
+                  <Feather name={isPos ? "arrow-up-right" : "arrow-down-right"} size={11} color={isPos ? "#0ECB81" : "#F6465D"} />
+                  <Text style={{ fontSize: 11, fontFamily: "Inter_600SemiBold", color: isPos ? "#0ECB81" : "#F6465D" }}>
+                    {isPos ? "+" : ""}{change.toFixed(2)}%
+                  </Text>
+                </View>
+              )}
+            </View>
+          </View>
+
+          {/* Balance row */}
+          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between",
+            paddingHorizontal: 20, paddingVertical: 14,
+            borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border }}>
+            <View style={{ gap: 2 }}>
+              <Text style={{ fontSize: 11, fontFamily: "Inter_600SemiBold", color: colors.mutedForeground, letterSpacing: 0.4 }}>YOUR BALANCE</Text>
+              <Text style={{ fontSize: 22, fontFamily: "Inter_700Bold", color: hasBalance ? colors.foreground : colors.mutedForeground }}>
+                {hasBalance ? `${asset.balance.toFixed(asset.balance > 100 ? 4 : 6)} ${asset.symbol}` : `0 ${asset.symbol}`}
+              </Text>
+              {hasBalance && (
+                <Text style={{ fontSize: 13, fontFamily: "Inter_400Regular", color: colors.mutedForeground }}>
+                  ≈ ${usdVal.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                </Text>
+              )}
+            </View>
+            {hasBalance && (
+              <View style={{ backgroundColor: "#0ECB8118", borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8, alignItems: "center" }}>
+                <Text style={{ fontSize: 11, fontFamily: "Inter_600SemiBold", color: "#0ECB81" }}>FUNDED</Text>
+              </View>
+            )}
+          </View>
+
+          {/* Action grid */}
+          <View style={{ flexDirection: "row", paddingHorizontal: 16, paddingVertical: 16, gap: 10 }}>
+            {actions.map(a => (
+              <TouchableOpacity key={a.label} onPress={a.onPress} activeOpacity={0.75}
+                style={{ flex: 1, alignItems: "center", gap: 8, backgroundColor: colors.secondary,
+                  borderRadius: 16, paddingVertical: 16, borderWidth: 1, borderColor: colors.border }}>
+                <View style={{ width: 38, height: 38, borderRadius: 19,
+                  backgroundColor: a.color + "18", alignItems: "center", justifyContent: "center" }}>
+                  <Feather name={a.icon as any} size={17} color={a.color} />
+                </View>
+                <Text style={{ fontSize: 13, fontFamily: "Inter_700Bold", color: colors.foreground }}>{a.label}</Text>
+                <Text style={{ fontSize: 10, fontFamily: "Inter_400Regular", color: colors.mutedForeground, textAlign: "center" }}>{a.sublabel}</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+
+          {/* Close button */}
+          <TouchableOpacity onPress={onClose} activeOpacity={0.8}
+            style={{ marginHorizontal: 16, marginBottom: 32, padding: 15, borderRadius: 14,
+              backgroundColor: colors.secondary, alignItems: "center",
+              borderWidth: 1, borderColor: colors.border }}>
+            <Text style={{ fontSize: 15, fontFamily: "Inter_600SemiBold", color: colors.mutedForeground }}>Close</Text>
+          </TouchableOpacity>
+        </View>
+      </View>
+    </Modal>
+  );
+}
+
 // ─── DepositModal ──────────────────────────────────────────────────────────
-function DepositModal({ visible, coins, onClose }: { visible: boolean; coins: string[]; onClose: () => void }) {
+function DepositModal({ visible, coins, onClose, defaultCoin }: { visible: boolean; coins: string[]; onClose: () => void; defaultCoin?: string }) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const { getDepositNetworks, getDepositAddress } = useUserWallet();
@@ -775,6 +906,12 @@ function DepositModal({ visible, coins, onClose }: { visible: boolean; coins: st
     setStep("coin"); setSelectedCoin(""); setSelectedNetwork(null);
     setNetworks([]); setAddress(null); onClose();
   };
+
+  useEffect(() => {
+    if (visible && defaultCoin) {
+      handleSelectCoin(defaultCoin);
+    }
+  }, [visible, defaultCoin]);
 
   const handleBack = () => {
     if (step === "address") { setStep(networks.length === 1 ? "coin" : "network"); }
@@ -951,7 +1088,7 @@ function DepositModal({ visible, coins, onClose }: { visible: boolean; coins: st
 }
 
 // ─── WithdrawModal ─────────────────────────────────────────────────────────
-function WithdrawModal({ visible, onClose }: { visible: boolean; onClose: () => void }) {
+function WithdrawModal({ visible, onClose, defaultCoin }: { visible: boolean; onClose: () => void; defaultCoin?: string }) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const { getPrice } = useLivePrice();
@@ -980,6 +1117,12 @@ function WithdrawModal({ visible, onClose }: { visible: boolean; onClose: () => 
     setStep("coin"); setSelectedCoin(""); setSelectedNetwork(null);
     setNetworks([]); setToAddress(""); setAmount(""); onClose();
   };
+
+  useEffect(() => {
+    if (visible && defaultCoin) {
+      handleSelectCoin(defaultCoin);
+    }
+  }, [visible, defaultCoin]);
 
   const handleBack = () => {
     if (step === "form") setStep(networks.length === 1 ? "coin" : "network");
