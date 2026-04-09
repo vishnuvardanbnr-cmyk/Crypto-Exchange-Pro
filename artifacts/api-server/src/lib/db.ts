@@ -141,6 +141,15 @@ export async function initNotifications() {
   }
 }
 
+export async function initAdminUsers() {
+  await query(`
+    CREATE TABLE IF NOT EXISTS admin_users (
+      user_id VARCHAR(255) PRIMARY KEY,
+      granted_at TIMESTAMPTZ DEFAULT NOW()
+    )
+  `);
+}
+
 export async function initTradableCoins() {
   await query(`
     CREATE TABLE IF NOT EXISTS tradable_coins (

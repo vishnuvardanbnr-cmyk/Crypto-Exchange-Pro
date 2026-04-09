@@ -200,39 +200,6 @@ export default function SettingsScreen() {
             <Text style={[styles.signInBtnText, { color: colors.primaryForeground }]}>Sign In</Text>
           </TouchableOpacity>
           <View style={{ marginTop: 32, width: "100%", gap: 10 }}>
-            <Section title="EXCHANGE ADMIN">
-              <View style={{ paddingHorizontal: 16, paddingTop: 14, paddingBottom: 6, gap: 14 }}>
-                <View style={{ gap: 6 }}>
-                  <Text style={{ fontSize: 10, fontFamily: "Inter_600SemiBold", color: colors.mutedForeground, letterSpacing: 0.6 }}>ACTIVE EXCHANGE</Text>
-                  <View style={{ flexDirection: "row", gap: 8 }}>
-                    {(["binance", "kraken"] as ExchangeId[]).map((id) => {
-                      const meta = EXCHANGE_META[id];
-                      const isActive = activeExchange === id;
-                      const connected = id === "binance" ? binanceConnected : krakenConnected;
-                      return (
-                        <TouchableOpacity key={id} onPress={async () => { await setActiveExchange(id); Haptics.selectionAsync(); }} activeOpacity={0.8}
-                          style={{ flex: 1, borderRadius: 12, borderWidth: 1.5, borderColor: isActive ? meta.color : colors.border, backgroundColor: isActive ? meta.color + "12" : colors.background, padding: 12, gap: 6 }}>
-                          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-                            <View style={{ width: 28, height: 28, borderRadius: 8, backgroundColor: meta.color + "20", alignItems: "center", justifyContent: "center" }}>
-                              <Text style={{ fontSize: 13, fontFamily: "Inter_700Bold", color: meta.color }}>{meta.logo}</Text>
-                            </View>
-                            {isActive && <Feather name="check-circle" size={14} color={meta.color} />}
-                          </View>
-                          <Text style={{ fontSize: 13, fontFamily: "Inter_700Bold", color: isActive ? meta.color : colors.foreground }}>{meta.name}</Text>
-                          <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-                            <View style={{ width: 5, height: 5, borderRadius: 3, backgroundColor: connected ? "#0ECB81" : colors.border }} />
-                            <Text style={{ fontSize: 10, fontFamily: "Inter_400Regular", color: connected ? "#0ECB81" : colors.mutedForeground }}>
-                              {connected ? "Connected" : "Not linked"}
-                            </Text>
-                          </View>
-                        </TouchableOpacity>
-                      );
-                    })}
-                  </View>
-                </View>
-                <View style={{ height: 4 }} />
-              </View>
-            </Section>
             <Section title="GENERAL">
               <Row icon="message-circle" iconColor="#628EEA" label="Contact Support" onPress={() => router.push("/support")} />
               <Row icon="file-text" iconColor="#9945FF" label="Terms & Conditions" onPress={() => router.push("/terms")} />
@@ -316,7 +283,7 @@ export default function SettingsScreen() {
             <Row icon="moon" iconColor="#848E9C" label={scheme === "dark" ? "Switch to Light Mode" : "Switch to Dark Mode"} onPress={toggleScheme} />
           </Section>
 
-          <Section title="EXCHANGE ADMIN">
+          {user?.isAdmin && <Section title="EXCHANGE ADMIN">
             <View style={{ paddingHorizontal: 16, paddingTop: 14, paddingBottom: 6, gap: 14 }}>
               {/* Active exchange selector */}
               <View style={{ gap: 6 }}>
@@ -448,11 +415,11 @@ export default function SettingsScreen() {
               })}
               <View style={{ height: 6 }} />
             </View>
-          </Section>
+          </Section>}
 
-          <Section title="ADMIN">
+          {user?.isAdmin && <Section title="ADMIN">
             <Row icon="shield" iconColor="#F0B90B" label="Admin Panel" onPress={() => router.push("/admin")} />
-          </Section>
+          </Section>}
 
           <Section title="SUPPORT & LEGAL">
             <Row icon="message-circle" iconColor="#628EEA" label="Contact Support" onPress={() => router.push("/support")} />

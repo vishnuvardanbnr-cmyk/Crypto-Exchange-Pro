@@ -24,6 +24,7 @@ export interface User {
   twoFactorEnabled: boolean;
   currency: string;
   language: string;
+  isAdmin?: boolean;
 }
 
 interface AuthContextValue {
@@ -60,6 +61,20 @@ export interface LoginData {
 
 const STORAGE_KEY = "cryptox_user_v1";
 const USERS_DB_KEY = "cryptox_users_db_v1";
+const API_BASE = process.env["EXPO_PUBLIC_API_BASE"] ?? "http://localhost:8080";
+
+async function fetchIsAdmin(userId: string): Promise<boolean> {
+  try {
+    const res = await fetch(`${API_BASE}/api/auth/check-admin`, {
+      headers: { "x-user-id": userId },
+    });
+    if (!res.ok) return false;
+    const data = await res.json();
+    return !!data.isAdmin;
+  } catch {
+    return false;
+  }
+}
 
 const AuthContext = createContext<AuthContextValue>({
   user: null,
@@ -97,7 +112,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     (async () => {
       try {
         const raw = await AsyncStorage.getItem(STORAGE_KEY);
-        if (raw) setUser(JSON.parse(raw));
+        if (raw) {
+          const stored: User = JSON.parse(raw);
+          setUser(stored);
+          const isAdmin = await fetchIsAdmin(stored.id);
+          if (isAdmin !== !!stored.isAdmin) {
+            const updated = { ...stored, isAdmin };
+            setUser(updated);
+            await AsyncStorage.setItem(STORAGE_KEY, JSON.stringify(updated));
+          }
+        }
       } catch {}
       setLoading(false);
     })();
@@ -142,7 +166,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     db[newUser.id] = { ...newUser, passwordHash: data.password ?? "" };
     await saveUsersDb(db);
-    await saveUser(newUser);
+    const isAdmin = await fetchIsAdmin(newUser.id);
+    await saveUser({ ...newUser, isAdmin });
   }, [saveUser]);
 
   const login = useCallback(async (method: AuthMethod, data: LoginData) => {
@@ -158,7 +183,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       delete (u as any).passwordHash;
       db[u.id] = { ...db[u.id], lastLogin: Date.now() };
       await saveUsersDb(db);
-      await saveUser(u);
+      const isAdmin = await fetchIsAdmin(u.id);
+      await saveUser({ ...u, isAdmin });
       return;
     }
 
@@ -172,7 +198,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         delete (u as any).passwordHash;
         db[u.id] = { ...db[u.id], lastLogin: Date.now() };
         await saveUsersDb(db);
-        await saveUser(u);
+        const isAdmin = await fetchIsAdmin(u.id);
+        await saveUser({ ...u, isAdmin });
         return;
       }
       throw new Error("No account linked to this " + method + " account. Please register first.");
@@ -186,7 +213,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (existing) {
         const u: User = { ...existing, lastLogin: Date.now() };
         delete (u as any).passwordHash;
-        await saveUser(u);
+        const isAdmin = await fetchIsAdmin(u.id);
+        await saveUser({ ...u, isAdmin });
         return;
       }
       throw new Error("No account found for this phone number.");

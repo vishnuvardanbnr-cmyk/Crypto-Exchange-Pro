@@ -12,6 +12,7 @@ import adminWalletRouter from "./adminWallet";
 import p2pRouter from "./p2p";
 import adminP2pRouter from "./adminP2p";
 import notificationsRouter from "./notifications";
+import authRouter from "./auth";
 
 const router: IRouter = Router();
 
@@ -28,5 +29,6 @@ router.use(adminWalletRouter);
 router.use(p2pRouter);
 router.use(adminP2pRouter);
 router.use(notificationsRouter);
+router.use(authRouter);
 
 export default router;
