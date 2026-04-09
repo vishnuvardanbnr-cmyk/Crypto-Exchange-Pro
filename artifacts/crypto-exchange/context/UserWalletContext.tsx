@@ -42,6 +42,19 @@ export interface WithdrawRequest {
   memo?: string;
 }
 
+export interface TxHistoryItem {
+  id: string | number;
+  source: "deposit_request" | "withdrawal" | "on_chain";
+  coin: string;
+  network: string;
+  amount: number;
+  status: string;
+  created_at: string;
+  tx_hash?: string;
+  to_address?: string;
+  note?: string;
+}
+
 interface UserWalletCtx {
   balances: UserBalance[];
   loading: boolean;
@@ -53,6 +66,7 @@ interface UserWalletCtx {
   submitDepositRequest: (req: DepositRequest) => Promise<{ id: string }>;
   submitWithdrawal: (req: WithdrawRequest) => Promise<{ id: string }>;
   checkDeposits: (coin?: string) => Promise<{ found: number; credited: number; scanned: number }>;
+  fetchTransactionHistory: () => Promise<TxHistoryItem[]>;
   totalUsd: (priceMap: Record<string, number>) => number;
 }
 
@@ -73,6 +87,7 @@ const Ctx = createContext<UserWalletCtx>({
   submitDepositRequest: async () => ({ id: "" }),
   submitWithdrawal: async () => ({ id: "" }),
   checkDeposits: async () => ({ found: 0, credited: 0, scanned: 0 }),
+  fetchTransactionHistory: async () => [],
   totalUsd: () => 0,
 });
 
@@ -160,6 +175,17 @@ export function UserWalletProvider({ children }: { children: React.ReactNode }) 
     return data;
   }, [user?.id, fetchBalances]);
 
+  const fetchTransactionHistory = useCallback(async (): Promise<TxHistoryItem[]> => {
+    if (!user?.id) return [];
+    try {
+      const res = await fetch(`${API_BASE}/api/wallet/transactions`, {
+        headers: authHeaders(user.id),
+      });
+      const data = await res.json();
+      return data.transactions ?? [];
+    } catch { return []; }
+  }, [user?.id]);
+
   const checkDeposits = useCallback(async (coin?: string): Promise<{ found: number; credited: number; scanned: number }> => {
     if (!user?.id) throw new Error("Not logged in");
     const res = await fetch(`${API_BASE}/api/wallet/check-deposits`, {
@@ -181,7 +207,7 @@ export function UserWalletProvider({ children }: { children: React.ReactNode }) 
   }, [balances]);
 
   return (
-    <Ctx.Provider value={{ balances, loading, tradableCoins, fetchBalances, fetchTradableCoins, getDepositAddress, getDepositNetworks, submitDepositRequest, submitWithdrawal, checkDeposits, totalUsd }}>
+    <Ctx.Provider value={{ balances, loading, tradableCoins, fetchBalances, fetchTradableCoins, getDepositAddress, getDepositNetworks, submitDepositRequest, submitWithdrawal, checkDeposits, fetchTransactionHistory, totalUsd }}>
       {children}
     </Ctx.Provider>
   );

@@ -237,4 +237,37 @@ router.post("/wallet/withdraw", async (req, res) => {
   }
 });
 
+// GET /api/wallet/transactions — user's deposit & withdrawal history
+router.get("/wallet/transactions", async (req, res) => {
+  const userId = requireUser(req, res);
+  if (!userId) return;
+  try {
+    const deposits = await query<any>(
+      `SELECT id, 'deposit_request' AS source, coin, network,
+              CAST(amount AS FLOAT) as amount, tx_hash, status, created_at, note
+       FROM deposit_requests WHERE user_id=$1 ORDER BY created_at DESC LIMIT 100`,
+      [userId]
+    );
+    const withdrawals = await query<any>(
+      `SELECT id, 'withdrawal' AS source, coin, network,
+              CAST(amount AS FLOAT) as amount, to_address, status, created_at, note
+       FROM withdrawal_requests WHERE user_id=$1 ORDER BY created_at DESC LIMIT 100`,
+      [userId]
+    );
+    const onChain = await query<any>(
+      `SELECT id, 'on_chain' AS source, coin, network,
+              CAST(amount AS FLOAT) as amount, tx_hash, status, detected_at AS created_at
+       FROM deposit_scan_log WHERE user_id=$1 ORDER BY detected_at DESC LIMIT 100`,
+      [userId]
+    );
+
+    const all = [...deposits, ...withdrawals, ...onChain].sort(
+      (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+    );
+    res.json({ transactions: all });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 export default router;
