@@ -90,6 +90,15 @@ export async function initP2P() {
       verified_at TIMESTAMPTZ DEFAULT NOW()
     )
   `);
+  await query(`
+    CREATE TABLE IF NOT EXISTS p2p_payment_details (
+      user_id VARCHAR(255) NOT NULL,
+      method VARCHAR(100) NOT NULL,
+      details JSONB NOT NULL DEFAULT '{}',
+      updated_at TIMESTAMPTZ DEFAULT NOW(),
+      PRIMARY KEY (user_id, method)
+    )
+  `);
 }
 
 export async function initTradableCoins() {

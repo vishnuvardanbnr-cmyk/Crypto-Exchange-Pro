@@ -25,6 +25,46 @@ router.get("/p2p/config", async (_req, res) => {
   }
 });
 
+// ─── PAYMENT DETAILS ──────────────────────────────────────────────────────────
+
+// GET /api/p2p/payment-details  —  fetch user's saved payment details
+router.get("/p2p/payment-details", async (req, res) => {
+  const userId = requireUser(req, res);
+  if (!userId) return;
+  try {
+    const rows = await query(
+      `SELECT method, details FROM p2p_payment_details WHERE user_id = $1`,
+      [userId]
+    );
+    const result: Record<string, any> = {};
+    for (const row of rows) result[row.method] = row.details;
+    res.json({ details: result });
+  } catch (e: any) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
+// PUT /api/p2p/payment-details  —  save/update payment details for a method
+router.put("/p2p/payment-details", async (req, res) => {
+  const userId = requireUser(req, res);
+  if (!userId) return;
+  const { method, details } = req.body;
+  if (!method || typeof details !== "object") {
+    return res.status(400).json({ error: "method and details required" }) as any;
+  }
+  try {
+    await query(
+      `INSERT INTO p2p_payment_details (user_id, method, details, updated_at)
+       VALUES ($1, $2, $3, NOW())
+       ON CONFLICT (user_id, method) DO UPDATE SET details = $3, updated_at = NOW()`,
+      [userId, method, JSON.stringify(details)]
+    );
+    res.json({ ok: true });
+  } catch (e: any) {
+    res.status(500).json({ error: e.message });
+  }
+});
+
 // ─── ADS ──────────────────────────────────────────────────────────────────────
 
 // GET /api/p2p/ads  —  browse ads (public-ish)

@@ -29,6 +29,31 @@ const P2P_PAYMENT_METHODS = [
   "Bank Transfer", "Amazon Pay", "Mobikwik",
 ];
 
+type PayField = { key: string; label: string; placeholder: string };
+const PAYMENT_METHOD_FIELDS: Record<string, PayField[]> = {
+  "UPI":           [{ key: "upi_id",          label: "UPI ID",                 placeholder: "yourname@upi" }],
+  "IMPS":          [{ key: "account_number",  label: "Account Number",         placeholder: "000000000000" },
+                    { key: "ifsc_code",        label: "IFSC Code",              placeholder: "SBIN0001234" },
+                    { key: "account_name",     label: "Account Holder Name",    placeholder: "Full Name" }],
+  "NEFT":          [{ key: "account_number",  label: "Account Number",         placeholder: "000000000000" },
+                    { key: "ifsc_code",        label: "IFSC Code",              placeholder: "SBIN0001234" },
+                    { key: "account_name",     label: "Account Holder Name",    placeholder: "Full Name" },
+                    { key: "bank_name",        label: "Bank Name",              placeholder: "State Bank of India" }],
+  "RTGS":          [{ key: "account_number",  label: "Account Number",         placeholder: "000000000000" },
+                    { key: "ifsc_code",        label: "IFSC Code",              placeholder: "SBIN0001234" },
+                    { key: "account_name",     label: "Account Holder Name",    placeholder: "Full Name" },
+                    { key: "bank_name",        label: "Bank Name",              placeholder: "State Bank of India" }],
+  "PhonePe":       [{ key: "phone",            label: "Phone / UPI ID",         placeholder: "+91 9999999999" }],
+  "Google Pay":    [{ key: "phone",            label: "Phone / UPI ID",         placeholder: "+91 9999999999" }],
+  "Paytm":         [{ key: "phone",            label: "Phone / Wallet ID",      placeholder: "+91 9999999999" }],
+  "Bank Transfer": [{ key: "account_number",  label: "Account Number",         placeholder: "000000000000" },
+                    { key: "ifsc_code",        label: "IFSC Code",              placeholder: "SBIN0001234" },
+                    { key: "account_name",     label: "Account Holder Name",    placeholder: "Full Name" },
+                    { key: "bank_name",        label: "Bank Name",              placeholder: "State Bank of India" }],
+  "Amazon Pay":    [{ key: "phone",            label: "Phone / Amazon Pay ID",  placeholder: "+91 9999999999" }],
+  "Mobikwik":      [{ key: "phone",            label: "Phone Number",           placeholder: "+91 9999999999" }],
+};
+
 const COIN_COLORS: Record<string, string> = {
   USDT:"#26A17B", BTC:"#F7931A", ETH:"#627EEA", BNB:"#F0B90B",
   SOL:"#9945FF", XRP:"#346AA9",
@@ -595,17 +620,52 @@ function CreateAdModal({ userId, colors, onClose, onSuccess }: { userId: string;
   const [selectedPays, setSelectedPays] = useState<string[]>(["Bank Transfer"]);
   const [terms, setTerms] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [payDetails, setPayDetails] = useState<Record<string, Record<string, string>>>({});
+  const [loadingDetails, setLoadingDetails] = useState(true);
+
+  useEffect(() => {
+    if (!userId) { setLoadingDetails(false); return; }
+    apiFetch("/api/p2p/payment-details", userId)
+      .then(r => r.json())
+      .then(d => { if (d.details) setPayDetails(d.details); })
+      .catch(() => {})
+      .finally(() => setLoadingDetails(false));
+  }, [userId]);
 
   const togglePay = (pm: string) => {
     setSelectedPays(prev => prev.includes(pm) ? prev.filter(p => p !== pm) : [...prev, pm]);
+  };
+
+  const setDetailField = (method: string, key: string, value: string) => {
+    setPayDetails(prev => ({
+      ...prev,
+      [method]: { ...(prev[method] ?? {}), [key]: value },
+    }));
   };
 
   const submit = async () => {
     if (!price || !minAmt || !maxAmt || !availAmt || selectedPays.length === 0) {
       Alert.alert("Missing Fields", "Please fill in all required fields."); return;
     }
+    for (const pm of selectedPays) {
+      const fields = PAYMENT_METHOD_FIELDS[pm] ?? [];
+      const saved = payDetails[pm] ?? {};
+      for (const f of fields) {
+        if (!saved[f.key]?.trim()) {
+          Alert.alert("Missing Payment Details", `Please fill in your ${f.label} for ${pm}.`); return;
+        }
+      }
+    }
     setSubmitting(true);
     try {
+      await Promise.all(
+        selectedPays.map(pm =>
+          apiFetch("/api/p2p/payment-details", userId, {
+            method: "PUT",
+            body: JSON.stringify({ method: pm, details: payDetails[pm] ?? {} }),
+          })
+        )
+      );
       const r = await apiFetch("/api/p2p/ads", userId, {
         method: "POST",
         body: JSON.stringify({ type, coin, price: parseFloat(price), min_amount: parseFloat(minAmt),
@@ -699,6 +759,50 @@ function CreateAdModal({ userId, colors, onClose, onSuccess }: { userId: string;
               })}
             </View>
           </View>
+
+          {/* Payment details — per selected method */}
+          {selectedPays.length > 0 && (
+            <View style={{ gap: 12 }}>
+              {selectedPays.map(pm => {
+                const fields = PAYMENT_METHOD_FIELDS[pm] ?? [];
+                if (fields.length === 0) return null;
+                const saved = payDetails[pm] ?? {};
+                const hasAll = fields.every(f => saved[f.key]?.trim());
+                return (
+                  <View key={pm} style={{ backgroundColor: colors.card, borderRadius: 16, padding: 16, gap: 12,
+                    borderWidth: 1, borderColor: hasAll ? "#0ECB8130" : colors.border }}>
+                    <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+                      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                        <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: "#0ECB81" }} />
+                        <Text style={{ fontSize: 13, fontFamily: "Inter_700Bold", color: colors.foreground }}>{pm}</Text>
+                        <Text style={[s.label, { color: colors.mutedForeground, fontSize: 10 }]}>PAYMENT DETAILS</Text>
+                      </View>
+                      {hasAll && (
+                        <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+                          <Feather name="check-circle" size={13} color="#0ECB81" />
+                          <Text style={{ fontSize: 11, fontFamily: "Inter_600SemiBold", color: "#0ECB81" }}>Saved</Text>
+                        </View>
+                      )}
+                    </View>
+                    {fields.map(f => (
+                      <View key={f.key} style={{ gap: 5 }}>
+                        <Text style={{ fontSize: 11, fontFamily: "Inter_600SemiBold", color: colors.mutedForeground }}>{f.label}</Text>
+                        <TextInput
+                          style={{ backgroundColor: colors.secondary, borderRadius: 10, padding: 12,
+                            fontSize: 14, fontFamily: "Inter_400Regular", color: colors.foreground,
+                            borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border }}
+                          placeholder={f.placeholder} placeholderTextColor={colors.mutedForeground}
+                          value={saved[f.key] ?? ""}
+                          onChangeText={v => setDetailField(pm, f.key, v)}
+                          autoCapitalize="none" autoCorrect={false}
+                        />
+                      </View>
+                    ))}
+                  </View>
+                );
+              })}
+            </View>
+          )}
 
           {/* Terms */}
           <View style={{ backgroundColor: colors.card, borderRadius: 16, padding: 16, gap: 8 }}>
