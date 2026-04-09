@@ -360,7 +360,7 @@ const styles = StyleSheet.create({
   trendPrice: { fontSize: 11, fontFamily: "Inter_500Medium" },
   trendChangeBadge: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 },
   trendChange: { fontSize: 12, fontFamily: "Inter_700Bold" },
-  filterRow: { paddingHorizontal: 16, gap: 8, paddingBottom: 10 },
+  filterRow: { paddingLeft: 16, paddingRight: 32, gap: 8, paddingBottom: 10 },
   filterChip: { paddingHorizontal: 16, paddingVertical: 7, borderRadius: 20 },
   filterText: { fontSize: 13, fontFamily: "Inter_600SemiBold" },
   listHeader: { flexDirection: "row", alignItems: "center", paddingHorizontal: 16, paddingVertical: 8, borderBottomWidth: StyleSheet.hairlineWidth },
