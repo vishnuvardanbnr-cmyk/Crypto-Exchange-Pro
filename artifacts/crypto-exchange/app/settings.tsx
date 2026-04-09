@@ -284,7 +284,7 @@ export default function SettingsScreen() {
           </Section>
 
           {user?.isAdmin && (
-          <React.Fragment>
+          <>
           <Section title="EXCHANGE ADMIN">
             <View style={{ paddingHorizontal: 16, paddingTop: 14, paddingBottom: 6, gap: 14 }}>
               {/* Active exchange selector */}
@@ -421,7 +421,7 @@ export default function SettingsScreen() {
           <Section title="ADMIN">
             <Row icon="shield" iconColor="#F0B90B" label="Admin Panel" onPress={() => router.push("/admin")} />
           </Section>
-          </React.Fragment>
+          </>
           )}
 
           <Section title="SUPPORT & LEGAL">
