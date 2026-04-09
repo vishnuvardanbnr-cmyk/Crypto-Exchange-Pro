@@ -95,6 +95,14 @@ export default function TradeScreen() {
   const [showPairModal, setShowPairModal] = useState(false);
   const [pairSearch, setPairSearch] = useState("");
   const scrollRef = useRef<ScrollView>(null);
+
+  useEffect(() => {
+    if (params.symbol && params.symbol !== selectedBase) {
+      setSelectedBase(params.symbol);
+      scrollRef.current?.scrollTo({ y: 0, animated: false });
+    }
+  }, [params.symbol]);
+
   useFocusEffect(useCallback(() => {
     scrollRef.current?.scrollTo({ y: 0, animated: false });
   }, []));
