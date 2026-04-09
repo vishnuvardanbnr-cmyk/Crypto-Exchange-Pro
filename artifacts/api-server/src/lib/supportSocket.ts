@@ -45,6 +45,10 @@ function broadcastToTicket(ticketId: string, payload: any) {
   }
 }
 
+export function broadcastToTicketExternal(ticketId: string, payload: any) {
+  broadcastToTicket(ticketId, payload);
+}
+
 export function createTicket(userId: string, userName: string, subject: string, firstMessage: string): SupportTicket {
   const ticketId = genId();
   const now = Date.now();

@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { createTicket, tickets } from "../lib/supportSocket";
+import { createTicket, tickets, broadcastToTicketExternal } from "../lib/supportSocket";
 import { logger } from "../lib/logger";
 
 const ADMIN_KEY = process.env["ADMIN_SECRET"] ?? "cryptox-admin-2024";
@@ -53,6 +53,32 @@ router.patch("/support/tickets/:id", (req, res) => {
   ticket.updatedAt = Date.now();
   logger.info({ id: req.params["id"], status, priority }, "Ticket updated by admin");
   res.json({ ticket });
+});
+
+// POST /api/support/tickets/:id/messages — send a message via REST (fallback when WS unavailable)
+router.post("/support/tickets/:id/messages", (req, res) => {
+  const ticket = tickets.get(req.params["id"]);
+  if (!ticket) return res.status(404).json({ error: "Ticket not found" });
+
+  const admin = isAdmin(req);
+  const { body, userName } = req.body;
+  if (!body || !String(body).trim()) return res.status(400).json({ error: "body required" });
+
+  const newMsg = {
+    id: `msg-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+    ticketId: ticket.id,
+    sender: admin ? "support" : "user",
+    senderName: admin ? "CryptoX Support" : (String(userName ?? "User")),
+    body: String(body).slice(0, 2000),
+    timestamp: Date.now(),
+  };
+
+  ticket.messages.push(newMsg as any);
+  ticket.updatedAt = Date.now();
+
+  broadcastToTicketExternal(ticket.id, { type: "new_message", message: newMsg });
+
+  res.status(201).json({ message: newMsg, ticket: { ...ticket } });
 });
 
 export default router;

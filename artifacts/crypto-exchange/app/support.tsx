@@ -45,36 +45,87 @@ function ChatScreen({ ticket, userId, userName, onBack }: { ticket: Ticket; user
   const [messages, setMessages] = useState<TicketMessage[]>(ticket.messages);
   const [status, setStatus] = useState<TicketStatus>(ticket.status);
   const [input, setInput] = useState("");
-  const [ws, setWs] = useState<WebSocket | null>(null);
-  const [connected, setConnected] = useState(false);
+  const [wsConnected, setWsConnected] = useState(false);
   const [isTyping, setIsTyping] = useState(false);
+  const [sending, setSending] = useState(false);
   const listRef = useRef<FlatList>(null);
   const typingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const wsRef = useRef<WebSocket | null>(null);
+  const reconnectRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const topPad = Platform.OS === "web" ? 20 : insets.top + 8;
 
+  // WebSocket with auto-reconnect (best-effort, enhances to real-time)
   useEffect(() => {
-    const socket = new WebSocket(`${WS_BASE}/api/ws/support?ticketId=${ticket.id}&userName=${encodeURIComponent(userName)}`);
-    socket.onopen = () => setConnected(true);
-    socket.onclose = () => setConnected(false);
-    socket.onerror = () => setConnected(false);
-    socket.onmessage = (ev) => {
+    let active = true;
+    const connect = () => {
+      if (!active) return;
       try {
-        const msg = JSON.parse(ev.data);
-        if (msg.type === "ticket_state") { setMessages(msg.ticket.messages); setStatus(msg.ticket.status); }
-        else if (msg.type === "new_message") { setMessages((p) => [...p, msg.message]); if (msg.message.sender === "support") Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); }
-        else if (msg.type === "status_changed") setStatus(msg.status);
-        else if (msg.type === "typing" && msg.sender === "support") { setIsTyping(true); if (typingTimer.current) clearTimeout(typingTimer.current); typingTimer.current = setTimeout(() => setIsTyping(false), 3000); }
-      } catch {}
+        const socket = new WebSocket(`${WS_BASE}/api/ws/support?ticketId=${ticket.id}&userName=${encodeURIComponent(userName)}`);
+        wsRef.current = socket;
+        socket.onopen = () => { if (active) setWsConnected(true); };
+        socket.onclose = () => {
+          wsRef.current = null;
+          if (active) { setWsConnected(false); reconnectRef.current = setTimeout(connect, 5000); }
+        };
+        socket.onerror = () => { socket.close(); };
+        socket.onmessage = (ev) => {
+          try {
+            const msg = JSON.parse(ev.data);
+            if (msg.type === "ticket_state") { setMessages(msg.ticket.messages); setStatus(msg.ticket.status); }
+            else if (msg.type === "new_message") { setMessages((p) => { if (p.find((m) => m.id === msg.message.id)) return p; return [...p, msg.message]; }); if (msg.message.sender === "support") Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); }
+            else if (msg.type === "status_changed") setStatus(msg.status);
+            else if (msg.type === "typing" && msg.sender === "support") { setIsTyping(true); if (typingTimer.current) clearTimeout(typingTimer.current); typingTimer.current = setTimeout(() => setIsTyping(false), 3000); }
+          } catch {}
+        };
+      } catch { if (active) reconnectRef.current = setTimeout(connect, 5000); }
     };
-    setWs(socket);
-    return () => { socket.close(); if (typingTimer.current) clearTimeout(typingTimer.current); };
+    connect();
+    return () => { active = false; wsRef.current?.close(); if (reconnectRef.current) clearTimeout(reconnectRef.current); if (typingTimer.current) clearTimeout(typingTimer.current); };
   }, [ticket.id, userName]);
 
-  const sendMessage = () => {
-    if (!input.trim() || !ws || ws.readyState !== WebSocket.OPEN) return;
-    ws.send(JSON.stringify({ type: "send_message", body: input.trim() }));
+  // REST polling fallback — fetches new messages when WebSocket is not live
+  useEffect(() => {
+    const poll = async () => {
+      if (wsRef.current?.readyState === WebSocket.OPEN) return;
+      try {
+        const res = await fetch(`${API_BASE}/api/support/tickets/${ticket.id}`);
+        if (!res.ok) return;
+        const data = await res.json();
+        if (data.ticket) { setMessages(data.ticket.messages); setStatus(data.ticket.status); }
+      } catch {}
+    };
+    const interval = setInterval(poll, 3500);
+    return () => clearInterval(interval);
+  }, [ticket.id]);
+
+  const sendMessage = async () => {
+    if (!input.trim() || sending) return;
+    const body = input.trim();
     setInput("");
+    setSending(true);
     Haptics.selectionAsync();
+    // Optimistic local append
+    const tmpId = `tmp-${Date.now()}`;
+    const tmpMsg: TicketMessage = { id: tmpId, ticketId: ticket.id, sender: "user", senderName: userName, body, timestamp: Date.now() };
+    setMessages((p) => [...p, tmpMsg]);
+    try {
+      if (wsRef.current?.readyState === WebSocket.OPEN) {
+        // Fast path: WebSocket
+        wsRef.current.send(JSON.stringify({ type: "send_message", body }));
+      } else {
+        // Reliable path: REST
+        const res = await fetch(`${API_BASE}/api/support/tickets/${ticket.id}/messages`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ body, userName }),
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (data.ticket) { setMessages(data.ticket.messages); setStatus(data.ticket.status); }
+        }
+      }
+    } catch {}
+    setSending(false);
   };
 
   const sm = STATUS_META[status];
@@ -118,8 +169,8 @@ function ChatScreen({ ticket, userId, userName, onBack }: { ticket: Ticket; user
         <View style={{ flex: 1 }}>
           <Text style={[styles.chatTitle, { color: colors.foreground }]} numberOfLines={1}>{ticket.subject}</Text>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 2 }}>
-            <View style={[styles.connDot, { backgroundColor: connected ? "#0ECB81" : "#F6465D" }]} />
-            <Text style={[styles.chatSubtitle, { color: colors.mutedForeground }]}>{connected ? "Live" : "Reconnecting"}</Text>
+            <View style={[styles.connDot, { backgroundColor: wsConnected ? "#0ECB81" : "#F0B90B" }]} />
+            <Text style={[styles.chatSubtitle, { color: colors.mutedForeground }]}>{wsConnected ? "Live" : "Online"}</Text>
             <View style={[styles.statusPill, { backgroundColor: sm.bg }]}>
               <Text style={[styles.statusPillText, { color: sm.color }]}>{sm.label}</Text>
             </View>
@@ -160,8 +211,8 @@ function ChatScreen({ ticket, userId, userName, onBack }: { ticket: Ticket; user
             maxLength={1000}
             onSubmitEditing={sendMessage}
           />
-          <TouchableOpacity onPress={sendMessage} style={[styles.sendBtn, { backgroundColor: input.trim() ? colors.primary : colors.secondary }]} disabled={!input.trim()}>
-            <Feather name="send" size={17} color={input.trim() ? colors.primaryForeground : colors.mutedForeground} />
+          <TouchableOpacity onPress={sendMessage} style={[styles.sendBtn, { backgroundColor: (input.trim() && !sending) ? colors.primary : colors.secondary, opacity: sending ? 0.6 : 1 }]} disabled={!input.trim() || sending}>
+            <Feather name={sending ? "loader" : "send"} size={17} color={(input.trim() && !sending) ? colors.primaryForeground : colors.mutedForeground} />
           </TouchableOpacity>
         </View>
       ) : (

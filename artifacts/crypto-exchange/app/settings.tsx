@@ -283,7 +283,9 @@ export default function SettingsScreen() {
             <Row icon="moon" iconColor="#848E9C" label={scheme === "dark" ? "Switch to Light Mode" : "Switch to Dark Mode"} onPress={toggleScheme} />
           </Section>
 
-          {user?.isAdmin && <Section title="EXCHANGE ADMIN">
+          {user?.isAdmin && (
+          <React.Fragment>
+          <Section title="EXCHANGE ADMIN">
             <View style={{ paddingHorizontal: 16, paddingTop: 14, paddingBottom: 6, gap: 14 }}>
               {/* Active exchange selector */}
               <View style={{ gap: 6 }}>
@@ -415,11 +417,12 @@ export default function SettingsScreen() {
               })}
               <View style={{ height: 6 }} />
             </View>
-          </Section>}
-
-          {user?.isAdmin && <Section title="ADMIN">
+          </Section>
+          <Section title="ADMIN">
             <Row icon="shield" iconColor="#F0B90B" label="Admin Panel" onPress={() => router.push("/admin")} />
-          </Section>}
+          </Section>
+          </React.Fragment>
+          )}
 
           <Section title="SUPPORT & LEGAL">
             <Row icon="message-circle" iconColor="#628EEA" label="Contact Support" onPress={() => router.push("/support")} />
