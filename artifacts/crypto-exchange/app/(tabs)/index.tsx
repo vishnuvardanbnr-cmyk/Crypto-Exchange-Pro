@@ -222,7 +222,7 @@ export default function MarketsScreen() {
               </View>
             )}
 
-            <View style={styles.filterRow}>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
               {FILTERS.map((f) => (
                 <TouchableOpacity
                   key={f}
@@ -232,7 +232,7 @@ export default function MarketsScreen() {
                   <Text style={[styles.filterText, { color: filter === f ? colors.primaryForeground : colors.mutedForeground }]}>{f}</Text>
                 </TouchableOpacity>
               ))}
-            </View>
+            </ScrollView>
 
             <View style={[styles.listHeader, { borderBottomColor: colors.border }]}>
               <Text style={[styles.listHeaderText, { color: colors.mutedForeground, flex: 2.5 }]}>Name</Text>
@@ -359,7 +359,7 @@ const styles = StyleSheet.create({
   trendPrice: { fontSize: 11, fontFamily: "Inter_500Medium" },
   trendChangeBadge: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 },
   trendChange: { fontSize: 12, fontFamily: "Inter_700Bold" },
-  filterRow: { flexDirection: "row", justifyContent: "center", gap: 8, paddingHorizontal: 12, paddingVertical: 10 },
+  filterRow: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 12, paddingVertical: 10 },
   filterChip: { paddingHorizontal: 14, paddingVertical: 6, borderRadius: 20 },
   filterText: { fontSize: 12, fontFamily: "Inter_600SemiBold" },
   listHeader: { flexDirection: "row", alignItems: "center", paddingHorizontal: 16, paddingVertical: 8, borderBottomWidth: StyleSheet.hairlineWidth },
