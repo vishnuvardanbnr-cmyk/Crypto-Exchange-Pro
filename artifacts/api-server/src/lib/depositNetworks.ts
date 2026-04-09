@@ -65,8 +65,8 @@ function toBase58(bytes: Buffer, len: number): string {
   let result = "";
   let num = BigInt("0x" + bytes.toString("hex"));
   while (result.length < len) {
-    result = BASE58_CHARS[Number(num % 62n)] + result;
-    num = num / 62n;
+    result = BASE58_CHARS[Number(num % 58n)] + result;
+    num = num / 58n;
   }
   return result;
 }
