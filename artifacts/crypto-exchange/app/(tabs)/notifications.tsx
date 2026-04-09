@@ -40,31 +40,39 @@ function NotifCard({ notif, onRead, onDelete }: { notif: AppNotification; onRead
   const iconName = (notif.icon ?? meta.icon) as any;
 
   return (
-    <TouchableOpacity
-      style={[styles.card, { backgroundColor: notif.read ? colors.card : colors.card, borderColor: notif.read ? colors.border : colors.primary + "44" }]}
-      onPress={() => { onRead(); Haptics.selectionAsync(); }}
-      activeOpacity={0.8}
-    >
+    <View style={[styles.card, { backgroundColor: colors.card, borderColor: notif.read ? colors.border : colors.primary + "44" }]}>
       {!notif.read && <View style={[styles.unreadDot, { backgroundColor: colors.primary }]} />}
-      <View style={[styles.iconWrap, { backgroundColor: meta.color + "18" }]}>
-        <Feather name={iconName} size={20} color={meta.color} />
-      </View>
-      <View style={{ flex: 1, gap: 3 }}>
-        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start" }}>
-          <Text style={[styles.cardTitle, { color: colors.foreground, fontFamily: notif.read ? "Inter_500Medium" : "Inter_700Bold" }]} numberOfLines={1}>
-            {notif.title}
-          </Text>
-          <Text style={[styles.timeText, { color: colors.mutedForeground }]}>{timeAgo(notif.timestamp)}</Text>
+      <TouchableOpacity
+        style={{ flex: 1, flexDirection: "row", alignItems: "flex-start", gap: 12 }}
+        onPress={() => { onRead(); Haptics.selectionAsync(); }}
+        activeOpacity={0.8}
+      >
+        <View style={[styles.iconWrap, { backgroundColor: meta.color + "18" }]}>
+          <Feather name={iconName} size={20} color={meta.color} />
         </View>
-        <Text style={[styles.cardBody, { color: colors.mutedForeground }]} numberOfLines={2}>{notif.body}</Text>
-        <View style={[styles.typeBadge, { backgroundColor: meta.color + "18" }]}>
-          <Text style={[styles.typeText, { color: meta.color }]}>{meta.label}</Text>
+        <View style={{ flex: 1, gap: 3 }}>
+          <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start" }}>
+            <Text style={[styles.cardTitle, { color: colors.foreground, fontFamily: notif.read ? "Inter_500Medium" : "Inter_700Bold" }]} numberOfLines={1}>
+              {notif.title}
+            </Text>
+            <Text style={[styles.timeText, { color: colors.mutedForeground }]}>{timeAgo(notif.timestamp)}</Text>
+          </View>
+          <Text style={[styles.cardBody, { color: colors.mutedForeground }]} numberOfLines={2}>{notif.body}</Text>
+          <View style={[styles.typeBadge, { backgroundColor: meta.color + "18" }]}>
+            <Text style={[styles.typeText, { color: meta.color }]}>{meta.label}</Text>
+          </View>
         </View>
-      </View>
-      <TouchableOpacity onPress={onDelete} style={styles.deleteBtn} hitSlop={{ top: 8, right: 8, bottom: 8, left: 8 }}>
-        <Feather name="x" size={14} color={colors.mutedForeground} />
       </TouchableOpacity>
-    </TouchableOpacity>
+      <TouchableOpacity
+        onPress={() => { onDelete(); Haptics.selectionAsync(); }}
+        style={styles.deleteBtn}
+        hitSlop={{ top: 12, right: 12, bottom: 12, left: 12 }}
+        accessibilityRole="button"
+        accessibilityLabel="Dismiss notification"
+      >
+        <Feather name="x" size={15} color={colors.mutedForeground} />
+      </TouchableOpacity>
+    </View>
   );
 }
 
@@ -178,7 +186,7 @@ const styles = StyleSheet.create({
   cardBody: { fontSize: 12, fontFamily: "Inter_400Regular", lineHeight: 17 },
   typeBadge: { alignSelf: "flex-start", paddingHorizontal: 7, paddingVertical: 2, borderRadius: 4, marginTop: 2 },
   typeText: { fontSize: 10, fontFamily: "Inter_600SemiBold" },
-  deleteBtn: { padding: 4 },
+  deleteBtn: { padding: 8, marginLeft: 4, alignSelf: "flex-start" },
   emptyTitle: { fontSize: 16, fontFamily: "Inter_600SemiBold" },
   emptyBody: { fontSize: 13, fontFamily: "Inter_400Regular" },
 });

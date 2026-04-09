@@ -1,7 +1,7 @@
 import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import { useRouter, useFocusEffect } from "expo-router";
-import React, { useCallback, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -130,6 +130,12 @@ export default function WalletScreen() {
     if (user) fetchBalances();
   }, [user, fetchBalances]));
 
+  const MCAP_RANK: Record<string, number> = {
+    BTC:1,ETH:2,USDT:3,BNB:4,SOL:5,USDC:6,XRP:7,ADA:8,DOGE:9,AVAX:10,
+    TRX:11,DOT:12,MATIC:13,LINK:14,LTC:15,ATOM:16,UNI:17,NEAR:18,ARB:19,OP:20,
+    APT:21,SUI:22,INJ:23,
+  };
+
   // CEX: merge DB balances with tradable coins — funded coins always visible even if admin disabled
   const cexSource = (() => {
     const fundedCoins = userBalances.filter((b) => b.available + b.locked > 0).map((b) => b.coin);
@@ -147,7 +153,8 @@ export default function WalletScreen() {
       .sort((a, b) => {
         if (a.balance > 0 && b.balance === 0) return -1;
         if (a.balance === 0 && b.balance > 0) return 1;
-        return b.usdValue - a.usdValue;
+        if (b.usdValue !== a.usdValue) return b.usdValue - a.usdValue;
+        return (MCAP_RANK[a.symbol] ?? 99) - (MCAP_RANK[b.symbol] ?? 99);
       });
   })();
 
@@ -324,12 +331,12 @@ export default function WalletScreen() {
 
           {/* P2P Trading Banner */}
           {activeTab === "CEX" && (
-            <TouchableOpacity
-              onPress={() => router.push("/p2p" as any)}
-              activeOpacity={0.85}
-              style={{ marginHorizontal: 16, marginBottom: 6, borderRadius: 14, overflow: "hidden",
-                backgroundColor: "#F0B90B12", borderWidth: 1, borderColor: "#F0B90B30" }}>
-              <View style={{ flexDirection: "row", alignItems: "center", padding: 14, gap: 14 }}>
+            <View style={{ marginHorizontal: 16, marginBottom: 6, borderRadius: 14, overflow: "hidden",
+              backgroundColor: "#F0B90B12", borderWidth: 1, borderColor: "#F0B90B30" }}>
+              <TouchableOpacity
+                onPress={() => router.push("/p2p" as any)}
+                activeOpacity={0.85}
+                style={{ flexDirection: "row", alignItems: "center", padding: 14, gap: 14 }}>
                 <View style={{ width: 42, height: 42, borderRadius: 21, backgroundColor: "#F0B90B22", alignItems: "center", justifyContent: "center" }}>
                   <Feather name="users" size={20} color="#F0B90B" />
                 </View>
@@ -343,8 +350,8 @@ export default function WalletScreen() {
                   </View>
                   <Feather name="chevron-right" size={16} color="#F0B90B" />
                 </View>
-              </View>
-            </TouchableOpacity>
+              </TouchableOpacity>
+            </View>
           )}
 
           <View style={styles.sectionHeader}>
@@ -907,18 +914,6 @@ function DepositModal({ visible, coins, onClose, defaultCoin }: { visible: boole
     setNetworks([]); setAddress(null); onClose();
   };
 
-  useEffect(() => {
-    if (visible && defaultCoin) {
-      handleSelectCoin(defaultCoin);
-    }
-  }, [visible, defaultCoin]);
-
-  const handleBack = () => {
-    if (step === "address") { setStep(networks.length === 1 ? "coin" : "network"); }
-    else if (step === "network") setStep("coin");
-    else handleClose();
-  };
-
   const fetchAddress = async (coin: string, net: DepositNetwork) => {
     setLoading(true);
     const addr = await getDepositAddress(coin, net.network);
@@ -944,6 +939,18 @@ function DepositModal({ visible, coins, onClose, defaultCoin }: { visible: boole
   const handleSelectNetwork = async (n: DepositNetwork) => {
     setSelectedNetwork(n);
     await fetchAddress(selectedCoin, n);
+  };
+
+  useEffect(() => {
+    if (visible && defaultCoin) {
+      handleSelectCoin(defaultCoin);
+    }
+  }, [visible, defaultCoin]);
+
+  const handleBack = () => {
+    if (step === "address") { setStep(networks.length === 1 ? "coin" : "network"); }
+    else if (step === "network") setStep("coin");
+    else handleClose();
   };
 
   const coinColor = DEP_COLORS[selectedCoin] ?? "#848E9C";
@@ -1118,18 +1125,6 @@ function WithdrawModal({ visible, onClose, defaultCoin }: { visible: boolean; on
     setNetworks([]); setToAddress(""); setAmount(""); onClose();
   };
 
-  useEffect(() => {
-    if (visible && defaultCoin) {
-      handleSelectCoin(defaultCoin);
-    }
-  }, [visible, defaultCoin]);
-
-  const handleBack = () => {
-    if (step === "form") setStep(networks.length === 1 ? "coin" : "network");
-    else if (step === "network") setStep("coin");
-    else handleClose();
-  };
-
   const handleSelectCoin = async (coin: string) => {
     setSelectedCoin(coin);
     setNetworksLoading(true);
@@ -1141,6 +1136,18 @@ function WithdrawModal({ visible, onClose, defaultCoin }: { visible: boolean; on
       setSelectedNetwork(nets[0]);
       setStep("form");
     }
+  };
+
+  useEffect(() => {
+    if (visible && defaultCoin) {
+      handleSelectCoin(defaultCoin);
+    }
+  }, [visible, defaultCoin]);
+
+  const handleBack = () => {
+    if (step === "form") setStep(networks.length === 1 ? "coin" : "network");
+    else if (step === "network") setStep("coin");
+    else handleClose();
   };
 
   const handleSelectNetwork = (n: DepositNetwork) => {
@@ -1379,7 +1386,7 @@ const styles = StyleSheet.create({
   sectionHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingHorizontal: 20, paddingTop: 16, paddingBottom: 8 },
   sectionTitle: { fontSize: 11, fontFamily: "Inter_600SemiBold", letterSpacing: 0.8 },
   sectionAction: { fontSize: 12, fontFamily: "Inter_600SemiBold" },
-  assetList: { overflow: "hidden" },
+  assetList: {},
   assetItem: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 14, paddingHorizontal: 16 },
   assetBorder: { borderBottomWidth: StyleSheet.hairlineWidth },
   assetTopRow: { flexDirection: "row", justifyContent: "space-between" },
