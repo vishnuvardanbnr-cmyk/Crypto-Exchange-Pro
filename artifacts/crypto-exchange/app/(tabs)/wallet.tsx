@@ -66,42 +66,52 @@ export default function WalletScreen() {
     });
   }, [binanceConnected, getAccount]));
 
-  const liveCexTotal = cexBalances.reduce((sum, coin) => {
-    const lp = getPrice(coin.symbol);
-    const price = lp > 0 ? lp : (coin.balance > 0 ? coin.usdValue / coin.balance : 0);
-    return sum + coin.balance * price;
-  }, 0) || totalCexUsd;
-
+  // DEX (paper/DeFi) balances — still simulated
   const liveDexTotal = dexBalances.reduce((sum, coin) => {
     const lp = getPrice(coin.symbol);
     const price = lp > 0 ? lp : (coin.balance > 0 ? coin.usdValue / coin.balance : 0);
     return sum + coin.balance * price;
   }, 0) || totalDexUsd;
 
-  const enrichedCex = cexBalances.map((coin) => {
-    const lp = getPrice(coin.symbol);
-    if (lp <= 0 || coin.balance <= 0) return coin;
-    return { ...coin, usdValue: coin.balance * lp };
-  });
   const enrichedDex = dexBalances.map((coin) => {
     const lp = getPrice(coin.symbol);
     if (lp <= 0 || coin.balance <= 0) return coin;
     return { ...coin, usdValue: coin.balance * lp };
   });
 
-  const rawBalances = activeTab === "CEX" ? enrichedCex : enrichedDex;
-  const sortedBalances = [...rawBalances]
-    .filter((c) => c.balance > 0)
-    .sort((a, b) => b.usdValue - a.usdValue);
+  // CEX — real exchange balances only (Binance / Kraken)
+  const COIN_COLORS: Record<string, string> = {
+    BTC: "#F7931A", ETH: "#627EEA", BNB: "#F0B90B", USDT: "#26A17B", USDC: "#2775CA",
+    SOL: "#9945FF", XRP: "#346AA9", ADA: "#0033AD", DOGE: "#C3A634", AVAX: "#E84142",
+    TRX: "#EF0027", DOT: "#E6007A", MATIC: "#8247E5", LINK: "#2A5ADA", LTC: "#BFBBBB",
+    ATOM: "#6F7390", UNI: "#FF007A", NEAR: "#00C08B", ARB: "#28A0F0", OP: "#FF0420",
+    APT: "#00BCD4", SUI: "#4CA3FF", INJ: "#00A3FF", BUSD: "#F0B90B",
+  };
+  type LiveAsset = { symbol: string; name: string; balance: number; usdValue: number; change24h: number; color: string; logo: string };
+  const liveAssets: LiveAsset[] = binanceBalances.map((b) => {
+    const total = parseFloat(b.free) + parseFloat(b.locked);
+    const lp = getPrice(b.asset);
+    const usdValue = lp > 0 ? total * lp : 0;
+    const color = COIN_COLORS[b.asset] ?? "#848E9C";
+    return { symbol: b.asset, name: b.asset, balance: total, usdValue, change24h: 0, color, logo: "" };
+  }).filter((a) => a.balance > 0);
+
+  const liveCexTotal = liveAssets.reduce((s, a) => s + a.usdValue, 0);
+
+  const rawBalances = activeTab === "CEX"
+    ? liveAssets.sort((a, b) => b.usdValue - a.usdValue)
+    : [...enrichedDex].filter((c) => c.balance > 0).sort((a, b) => b.usdValue - a.usdValue);
+
   const balances = assetSearch.trim()
-    ? sortedBalances.filter((c) =>
+    ? rawBalances.filter((c) =>
         c.symbol.toLowerCase().includes(assetSearch.toLowerCase()) ||
-        c.name?.toLowerCase().includes(assetSearch.toLowerCase())
+        (c.name ?? "").toLowerCase().includes(assetSearch.toLowerCase())
       )
-    : sortedBalances;
+    : rawBalances;
+
   const totalUsd = activeTab === "CEX" ? liveCexTotal : liveDexTotal;
-  const change24h = 2.4;
-  const changeUsd = (totalUsd * change24h) / 100;
+  const change24h = 0;
+  const changeUsd = 0;
 
   const handleTransfer = (symbol: string, amount: number) => {
     const bal = cexBalances.find((c) => c.symbol === symbol);
@@ -187,14 +197,23 @@ export default function WalletScreen() {
                   {activeTab === "CEX" ? "Exchange Balance" : "DeFi Wallet Balance"}
                 </Text>
                 <View style={styles.balanceRow}>
-                  <Text style={[styles.balanceValue, { color: colors.foreground }]}>
-                    {hideBalance ? "••••••" : `$${totalUsd.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
-                  </Text>
+                  {activeTab === "CEX" && binanceLoading ? (
+                    <ActivityIndicator color={colors.primary} size="small" style={{ marginTop: 4 }} />
+                  ) : (
+                    <Text style={[styles.balanceValue, { color: colors.foreground }]}>
+                      {hideBalance ? "••••••" : !binanceConnected && activeTab === "CEX" ? "$0.00" : `$${totalUsd.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+                    </Text>
+                  )}
                   <TouchableOpacity onPress={() => setHideBalance(!hideBalance)} style={{ marginLeft: 8 }}>
                     <Feather name={hideBalance ? "eye-off" : "eye"} size={16} color={colors.mutedForeground} />
                   </TouchableOpacity>
                 </View>
-                {!hideBalance && (
+                {activeTab === "CEX" && !binanceConnected && !hideBalance && (
+                  <Text style={{ fontSize: 12, fontFamily: "Inter_400Regular", color: colors.mutedForeground, marginTop: 4 }}>
+                    Connect an exchange to view real balance
+                  </Text>
+                )}
+                {activeTab === "DEX" && !hideBalance && (
                   <View style={styles.changeRow}>
                     <Feather name="trending-up" size={12} color={colors.success} />
                     <Text style={[styles.changeText, { color: colors.success }]}>+{change24h}%</Text>
@@ -316,17 +335,39 @@ export default function WalletScreen() {
 
           {balances.length === 0 ? (
             <View style={styles.emptyState}>
-              <Feather name={assetSearch ? "search" : (activeTab === "DEX" ? "database" : "inbox")} size={44} color={colors.border} />
-              <Text style={[styles.emptyTitle, { color: colors.foreground }]}>
-                {assetSearch ? "No results" : "No tokens yet"}
-              </Text>
-              <Text style={[styles.emptyText, { color: colors.mutedForeground }]}>
-                {assetSearch
-                  ? `No currency matches "${assetSearch}"`
-                  : activeTab === "DEX"
-                  ? "Move assets from your exchange wallet to get started."
-                  : "Buy or deposit crypto to get started."}
-              </Text>
+              {activeTab === "CEX" && !binanceConnected ? (
+                <>
+                  <View style={{ width: 72, height: 72, borderRadius: 36, backgroundColor: colors.card, alignItems: "center", justifyContent: "center", marginBottom: 16 }}>
+                    <Feather name="link" size={32} color={colors.mutedForeground} />
+                  </View>
+                  <Text style={[styles.emptyTitle, { color: colors.foreground }]}>No exchange connected</Text>
+                  <Text style={[styles.emptyText, { color: colors.mutedForeground }]}>
+                    Connect your Binance or Kraken account in Settings to see your real balance here.
+                  </Text>
+                  <TouchableOpacity
+                    style={[styles.emptyBtn, { backgroundColor: colors.primary }]}
+                    onPress={() => router.push("/settings")}
+                    activeOpacity={0.88}
+                  >
+                    <Feather name="settings" size={14} color={colors.primaryForeground} />
+                    <Text style={[styles.emptyBtnText, { color: colors.primaryForeground }]}>Go to Settings</Text>
+                  </TouchableOpacity>
+                </>
+              ) : activeTab === "CEX" && binanceConnected && binanceLoading ? (
+                <ActivityIndicator color={colors.primary} size="large" />
+              ) : (
+                <>
+                  <Feather name={assetSearch ? "search" : (activeTab === "DEX" ? "database" : "inbox")} size={44} color={colors.border} />
+                  <Text style={[styles.emptyTitle, { color: colors.foreground }]}>
+                    {assetSearch ? "No results" : "No tokens yet"}
+                  </Text>
+                  <Text style={[styles.emptyText, { color: colors.mutedForeground }]}>
+                    {assetSearch
+                      ? `No currency matches "${assetSearch}"`
+                      : "Move assets from your exchange wallet to get started."}
+                  </Text>
+                </>
+              )}
             </View>
           ) : (
             <View style={[styles.assetList, { backgroundColor: colors.card, marginHorizontal: 16, borderRadius: 16 }]}>
@@ -370,57 +411,6 @@ export default function WalletScreen() {
             </View>
           )}
 
-          {binanceConnected && (
-            <>
-              <View style={[styles.sectionHeader, { marginTop: 16 }]}>
-                <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                  <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: "#0ECB81" }} />
-                  <Text style={[styles.sectionTitle, { color: colors.mutedForeground }]}>{exchangeMeta.name.toUpperCase()} LIVE BALANCES</Text>
-                </View>
-                {binanceLoading && <ActivityIndicator size="small" color={colors.primary} />}
-              </View>
-              {binanceFetched && binanceBalances.length === 0 ? (
-                <View style={{ marginHorizontal: 16, padding: 20, alignItems: "center", backgroundColor: colors.card, borderRadius: 16 }}>
-                  <Text style={{ color: colors.mutedForeground, fontSize: 13, fontFamily: "Inter_400Regular" }}>No non-zero balances found on your Binance account.</Text>
-                </View>
-              ) : (
-                <View style={[styles.assetList, { backgroundColor: colors.card, marginHorizontal: 16, borderRadius: 16 }]}>
-                  {binanceBalances.map((b, index) => {
-                    const lp = getPrice(b.asset);
-                    const freeAmt = parseFloat(b.free);
-                    const lockedAmt = parseFloat(b.locked);
-                    const totalAmt = freeAmt + lockedAmt;
-                    const usdVal = lp > 0 ? totalAmt * lp : 0;
-                    return (
-                      <View key={b.asset} style={[styles.assetItem, { borderBottomColor: colors.border }, index < binanceBalances.length - 1 && styles.assetBorder]}>
-                        <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: colors.secondary, alignItems: "center", justifyContent: "center" }}>
-                          <Text style={{ fontSize: 12, fontFamily: "Inter_700Bold", color: colors.foreground }}>{b.asset.slice(0, 3)}</Text>
-                        </View>
-                        <View style={{ flex: 1, gap: 3 }}>
-                          <View style={styles.assetTopRow}>
-                            <Text style={[styles.assetSymbol, { color: colors.foreground }]}>{b.asset}</Text>
-                            <Text style={[styles.assetUsd, { color: colors.foreground }]}>
-                              {hideBalance ? "••••" : usdVal > 0 ? `$${usdVal.toFixed(2)}` : "—"}
-                            </Text>
-                          </View>
-                          <View style={styles.assetBottomRow}>
-                            <Text style={[styles.assetBalance, { color: colors.mutedForeground }]}>
-                              {hideBalance ? "•••" : `${freeAmt.toFixed(6)} free`}
-                            </Text>
-                            {lockedAmt > 0 && (
-                              <Text style={{ fontSize: 11, fontFamily: "Inter_400Regular", color: "#F0B90B" }}>
-                                {lockedAmt.toFixed(6)} locked
-                              </Text>
-                            )}
-                          </View>
-                        </View>
-                      </View>
-                    );
-                  })}
-                </View>
-              )}
-            </>
-          )}
 
         </ScrollView>
       )}
@@ -813,6 +803,8 @@ const styles = StyleSheet.create({
   emptyState: { alignItems: "center", paddingVertical: 48, gap: 10 },
   emptyTitle: { fontSize: 16, fontFamily: "Inter_600SemiBold" },
   emptyText: { fontSize: 13, fontFamily: "Inter_400Regular", textAlign: "center", paddingHorizontal: 32, lineHeight: 20 },
+  emptyBtn: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 24, paddingVertical: 12, borderRadius: 12, marginTop: 8 },
+  emptyBtnText: { fontSize: 14, fontFamily: "Inter_600SemiBold" },
   overlay: { flex: 1, backgroundColor: "rgba(0,0,0,0.75)", justifyContent: "center", alignItems: "center", padding: 20 },
   seedModal: { width: "100%", borderRadius: 20, overflow: "hidden" },
   seedModalHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", padding: 16, borderBottomWidth: StyleSheet.hairlineWidth },
