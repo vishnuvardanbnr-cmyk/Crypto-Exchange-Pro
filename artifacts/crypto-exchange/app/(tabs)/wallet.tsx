@@ -8,12 +8,14 @@ import {
   Modal,
   Platform,
   ScrollView,
+  Share,
   StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
   View,
 } from "react-native";
+import QRCode from "react-native-qrcode-svg";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme } from "@/context/ThemeContext";
 import { useWallet, COIN_PRICES } from "@/context/WalletContext";
@@ -27,6 +29,49 @@ import type { DepositNetwork, DepositAddress } from "@/context/UserWalletContext
 import * as Clipboard from "expo-clipboard";
 
 type WalletTab = "CEX" | "DEX";
+
+const DEP_COLORS: Record<string, string> = {
+  BTC:"#F7931A", ETH:"#627EEA", BNB:"#F0B90B", SOL:"#9945FF", USDT:"#26A17B", USDC:"#2775CA",
+  XRP:"#346AA9", ADA:"#0033AD", DOGE:"#C3A634", AVAX:"#E84142", TRX:"#EF0027", LTC:"#BFBBBB",
+  MATIC:"#8247E5", LINK:"#2A5ADA", ATOM:"#6F7390", DOT:"#E6007A", UNI:"#FF007A",
+  NEAR:"#00C08B", ARB:"#28A0F0", OP:"#FF0420", APT:"#2AA3EF", SUI:"#6FBCF0", INJ:"#00F2FE",
+};
+
+const COIN_NAMES_MAP: Record<string, string> = {
+  BTC:"Bitcoin", ETH:"Ethereum", BNB:"BNB", SOL:"Solana", XRP:"XRP",
+  ADA:"Cardano", DOGE:"Dogecoin", AVAX:"Avalanche", USDT:"Tether",
+  USDC:"USD Coin", TRX:"TRON", DOT:"Polkadot", MATIC:"Polygon",
+  LINK:"Chainlink", LTC:"Litecoin", ATOM:"Cosmos", UNI:"Uniswap",
+  NEAR:"NEAR Protocol", ARB:"Arbitrum", OP:"Optimism",
+  APT:"Aptos", SUI:"Sui", INJ:"Injective",
+};
+
+const POPULAR_COINS = ["BTC","ETH","USDT","BNB","SOL","XRP"];
+
+const NETWORK_META: Record<string, { arrival: string; confirms: string; minDeposit: string; withdrawFee: string }> = {
+  ERC20:     { arrival:"~5 min",  confirms:"12 confirmations",   minDeposit:"0.001 ETH",   withdrawFee:"0.001 ETH" },
+  BEP20:     { arrival:"~3 min",  confirms:"15 confirmations",   minDeposit:"0.001 BNB",   withdrawFee:"0.0005 BNB" },
+  BTC:       { arrival:"~30 min", confirms:"2 confirmations",    minDeposit:"0.0001 BTC",  withdrawFee:"0.00005 BTC" },
+  SOL:       { arrival:"~1 min",  confirms:"1 confirmation",     minDeposit:"0.001 SOL",   withdrawFee:"0.001 SOL" },
+  TRC20:     { arrival:"~2 min",  confirms:"19 confirmations",   minDeposit:"1 USDT",      withdrawFee:"1 USDT" },
+  RIPPLE:    { arrival:"~3 min",  confirms:"1 confirmation",     minDeposit:"0.01 XRP",    withdrawFee:"0.25 XRP" },
+  CARDANO:   { arrival:"~10 min", confirms:"15 confirmations",   minDeposit:"1 ADA",       withdrawFee:"0.5 ADA" },
+  AVAX:      { arrival:"~5 min",  confirms:"1 confirmation",     minDeposit:"0.001 AVAX",  withdrawFee:"0.01 AVAX" },
+  COSMOS:    { arrival:"~5 min",  confirms:"1 confirmation",     minDeposit:"0.01 ATOM",   withdrawFee:"0.005 ATOM" },
+  POLKADOT:  { arrival:"~5 min",  confirms:"1 confirmation",     minDeposit:"0.1 DOT",     withdrawFee:"0.05 DOT" },
+  POLYGON:   { arrival:"~3 min",  confirms:"200 confirmations",  minDeposit:"0.1 MATIC",   withdrawFee:"0.1 MATIC" },
+  LTC:       { arrival:"~15 min", confirms:"6 confirmations",    minDeposit:"0.001 LTC",   withdrawFee:"0.001 LTC" },
+  DOGECOIN:  { arrival:"~10 min", confirms:"40 confirmations",   minDeposit:"1 DOGE",      withdrawFee:"5 DOGE" },
+  ARBITRUM:  { arrival:"~3 min",  confirms:"1 confirmation",     minDeposit:"0.001 ARB",   withdrawFee:"0.1 ARB" },
+  OPTIMISM:  { arrival:"~3 min",  confirms:"1 confirmation",     minDeposit:"0.001 OP",    withdrawFee:"0.1 OP" },
+  NEAR:      { arrival:"~2 min",  confirms:"1 confirmation",     minDeposit:"0.01 NEAR",   withdrawFee:"0.01 NEAR" },
+  APTOS:     { arrival:"~2 min",  confirms:"1 confirmation",     minDeposit:"0.001 APT",   withdrawFee:"0.001 APT" },
+  SUI:       { arrival:"~2 min",  confirms:"1 confirmation",     minDeposit:"0.001 SUI",   withdrawFee:"0.001 SUI" },
+  INJECTIVE: { arrival:"~3 min",  confirms:"1 confirmation",     minDeposit:"0.001 INJ",   withdrawFee:"0.01 INJ" },
+  LINK:      { arrival:"~5 min",  confirms:"12 confirmations",   minDeposit:"0.1 LINK",    withdrawFee:"0.5 LINK" },
+  UNISWAP:   { arrival:"~5 min",  confirms:"12 confirmations",   minDeposit:"0.1 UNI",     withdrawFee:"0.5 UNI" },
+  TRXMAIN:   { arrival:"~2 min",  confirms:"19 confirmations",   minDeposit:"10 TRX",      withdrawFee:"1 TRX" },
+};
 
 export default function WalletScreen() {
   const { colors } = useTheme();
@@ -52,13 +97,6 @@ export default function WalletScreen() {
   const [showDeposit, setShowDeposit] = useState(false);
   const [showWithdraw, setShowWithdraw] = useState(false);
   const [assetSearch, setAssetSearch] = useState("");
-  // Deposit modal state
-  const [depositCoin, setDepositCoin] = useState("");
-  const [depositNetworks, setDepositNetworks] = useState<DepositNetwork[]>([]);
-  const [depositNetwork, setDepositNetwork] = useState("");
-  const [depositAddr, setDepositAddr] = useState<DepositAddress | null>(null);
-  const [depositLoading, setDepositLoading] = useState(false);
-  const [depositStep, setDepositStep] = useState<"coin" | "network" | "address">("coin");
 
   const COIN_COLORS: Record<string, string> = {
     BTC: "#F7931A", ETH: "#627EEA", BNB: "#F0B90B", USDT: "#26A17B", USDC: "#2775CA",
@@ -170,7 +208,7 @@ export default function WalletScreen() {
             <Feather name="bell" size={16} color={colors.mutedForeground} />
             {unreadCount > 0 && <View style={[styles.badge, { backgroundColor: "#FF4B4B" }]}><Text style={styles.badgeText}>{unreadCount > 9 ? "9+" : String(unreadCount)}</Text></View>}
           </TouchableOpacity>
-          <TouchableOpacity style={[styles.navBtn, { backgroundColor: colors.secondary }]} onPress={() => { setDepositStep("coin"); setDepositCoin(""); setDepositAddr(null); setShowDeposit(true); }}>
+          <TouchableOpacity style={[styles.navBtn, { backgroundColor: colors.secondary }]} onPress={() => setShowDeposit(true)}>
             <Feather name="download" size={16} color={colors.mutedForeground} />
           </TouchableOpacity>
           <TouchableOpacity style={[styles.navBtn, { backgroundColor: colors.secondary }]} onPress={() => setShowWithdraw(true)}>
@@ -260,7 +298,7 @@ export default function WalletScreen() {
 
             {activeTab === "CEX" ? (
               <View style={styles.actionRow}>
-                <ActionButton icon="arrow-down-circle" label="Deposit" color={colors.success} onPress={() => { setDepositStep("coin"); setDepositCoin(""); setDepositAddr(null); setShowDeposit(true); }} />
+                <ActionButton icon="arrow-down-circle" label="Deposit" color={colors.success} onPress={() => setShowDeposit(true)} />
                 <ActionButton icon="arrow-up-circle" label="Withdraw" color={colors.primary} onPress={() => setShowWithdraw(true)} />
                 <ActionButton icon="send" label="Transfer" color={colors.foreground} onPress={() => setShowTransfer(true)} />
                 <ActionButton icon="repeat" label="Convert" color={colors.mutedForeground} onPress={() => Alert.alert("Convert", "Use the Swap tab to convert between assets instantly.")} />
@@ -473,46 +511,7 @@ export default function WalletScreen() {
       />
 
       {/* Deposit modal */}
-      <DepositModal
-        visible={showDeposit}
-        coins={tradableCoins}
-        step={depositStep}
-        selectedCoin={depositCoin}
-        selectedNetwork={depositNetwork}
-        networks={depositNetworks}
-        address={depositAddr}
-        loading={depositLoading}
-        onSelectCoin={async (coin) => {
-          setDepositCoin(coin);
-          setDepositAddr(null);
-          setDepositNetworks([]);
-          setDepositLoading(true);
-          setDepositStep("network");
-          const nets = await getDepositNetworks(coin);
-          setDepositNetworks(nets);
-          setDepositLoading(false);
-          if (nets.length === 1) {
-            setDepositNetwork(nets[0].network);
-            const addr = await getDepositAddress(coin, nets[0].network);
-            setDepositAddr(addr);
-            setDepositStep("address");
-          }
-        }}
-        onSelectNetwork={async (net) => {
-          setDepositNetwork(net);
-          setDepositLoading(true);
-          const addr = await getDepositAddress(depositCoin, net);
-          setDepositAddr(addr);
-          setDepositLoading(false);
-          setDepositStep("address");
-        }}
-        onBack={() => {
-          if (depositStep === "address") setDepositStep("network");
-          else if (depositStep === "network") setDepositStep("coin");
-          else { setShowDeposit(false); }
-        }}
-        onDone={() => setShowDeposit(false)}
-      />
+      <DepositModal visible={showDeposit} coins={tradableCoins} onClose={() => setShowDeposit(false)} />
 
       {/* Withdraw modal */}
       <WithdrawModal visible={showWithdraw} onClose={() => setShowWithdraw(false)} />
@@ -636,183 +635,359 @@ function TransferModal({ visible, onClose, onTransfer, cexBalances, selected, on
   );
 }
 
-const DEP_COLORS: Record<string,string> = {
-  BTC:"#F7931A",ETH:"#627EEA",BNB:"#F0B90B",SOL:"#9945FF",USDT:"#26A17B",USDC:"#2775CA",
-  XRP:"#346AA9",ADA:"#0033AD",DOGE:"#C3A634",AVAX:"#E84142",TRX:"#EF0027",LTC:"#BFBBBB",
-  MATIC:"#8247E5",LINK:"#2A5ADA",ATOM:"#6F7390",DOT:"#E6007A",UNI:"#FF007A",
-  NEAR:"#00C08B",ARB:"#28A0F0",OP:"#FF0420",APT:"#2AA3EF",SUI:"#6FBCF0",INJ:"#00F2FE",
-};
+// ─── Shared: Coin selection list ──────────────────────────────────────────
+function CoinSelectList({ coins, onSelect }: { coins: string[]; onSelect: (c: string) => void }) {
+  const { colors } = useTheme();
+  const [search, setSearch] = useState("");
+  const q = search.trim().toUpperCase();
+  const filtered = q
+    ? coins.filter(c => c.includes(q) || (COIN_NAMES_MAP[c] ?? "").toLowerCase().includes(q.toLowerCase()))
+    : coins;
+  const popular = POPULAR_COINS.filter(c => coins.includes(c));
 
-function DepositModal({ visible, coins, step, selectedCoin, selectedNetwork, networks, address, loading, onSelectCoin, onSelectNetwork, onBack, onDone }: {
-  visible: boolean;
-  coins: string[];
-  step: "coin" | "network" | "address";
-  selectedCoin: string;
-  selectedNetwork: string;
-  networks: any[];
-  address: any;
-  loading: boolean;
-  onSelectCoin: (c: string) => void;
-  onSelectNetwork: (n: string) => void;
-  onBack: () => void;
-  onDone: () => void;
+  return (
+    <ScrollView contentContainerStyle={{ paddingBottom: 40 }} keyboardShouldPersistTaps="handled">
+      {/* Search */}
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 8, margin: 16, paddingHorizontal: 14, paddingVertical: 10, backgroundColor: colors.secondary, borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border }}>
+        <Feather name="search" size={15} color={colors.mutedForeground} />
+        <TextInput
+          style={{ flex: 1, fontSize: 14, fontFamily: "Inter_400Regular", color: colors.foreground }}
+          placeholder="Search coin name or symbol…"
+          placeholderTextColor={colors.mutedForeground}
+          value={search}
+          onChangeText={setSearch}
+          autoCapitalize="characters"
+          autoCorrect={false}
+          clearButtonMode="while-editing"
+        />
+      </View>
+
+      {/* Popular */}
+      {!search && popular.length > 0 && (
+        <View style={{ paddingHorizontal: 16, marginBottom: 8 }}>
+          <Text style={{ fontSize: 11, fontFamily: "Inter_600SemiBold", color: colors.mutedForeground, letterSpacing: 0.8, marginBottom: 10 }}>POPULAR</Text>
+          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+            {popular.map(sym => (
+              <TouchableOpacity
+                key={sym}
+                onPress={() => onSelect(sym)}
+                activeOpacity={0.75}
+                style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 12, paddingVertical: 8, backgroundColor: colors.card, borderRadius: 20, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border }}
+              >
+                <View style={{ width: 22, height: 22, borderRadius: 11, backgroundColor: (DEP_COLORS[sym] ?? "#848E9C") + "30", alignItems: "center", justifyContent: "center" }}>
+                  <Text style={{ fontSize: 8, fontFamily: "Inter_700Bold", color: DEP_COLORS[sym] ?? "#848E9C" }}>{sym.slice(0, 3)}</Text>
+                </View>
+                <Text style={{ fontSize: 13, fontFamily: "Inter_600SemiBold", color: colors.foreground }}>{sym}</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+        </View>
+      )}
+
+      {/* Divider */}
+      <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: colors.border, marginVertical: 8 }} />
+
+      {/* All coins */}
+      <View style={{ paddingHorizontal: 16, marginBottom: 6 }}>
+        <Text style={{ fontSize: 11, fontFamily: "Inter_600SemiBold", color: colors.mutedForeground, letterSpacing: 0.8 }}>{search ? "RESULTS" : "ALL COINS"}</Text>
+      </View>
+      <View style={{ backgroundColor: colors.card, marginHorizontal: 16, borderRadius: 16, overflow: "hidden" }}>
+        {filtered.length === 0 ? (
+          <View style={{ paddingVertical: 40, alignItems: "center", gap: 10 }}>
+            <Feather name="search" size={32} color={colors.border} />
+            <Text style={{ fontSize: 14, fontFamily: "Inter_600SemiBold", color: colors.mutedForeground }}>No coins found</Text>
+          </View>
+        ) : filtered.map((sym, i) => (
+          <TouchableOpacity
+            key={sym}
+            onPress={() => onSelect(sym)}
+            activeOpacity={0.75}
+            style={[{ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 14, paddingHorizontal: 16 }, i < filtered.length - 1 && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border }]}
+          >
+            <View style={{ width: 42, height: 42, borderRadius: 21, backgroundColor: (DEP_COLORS[sym] ?? "#848E9C") + "22", alignItems: "center", justifyContent: "center" }}>
+              <Text style={{ fontSize: 12, fontFamily: "Inter_700Bold", color: DEP_COLORS[sym] ?? "#848E9C" }}>{sym.slice(0, 4)}</Text>
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={{ fontSize: 14, fontFamily: "Inter_600SemiBold", color: colors.foreground }}>{sym}</Text>
+              <Text style={{ fontSize: 12, fontFamily: "Inter_400Regular", color: colors.mutedForeground }}>{COIN_NAMES_MAP[sym] ?? sym}</Text>
+            </View>
+            <Feather name="chevron-right" size={16} color={colors.mutedForeground} />
+          </TouchableOpacity>
+        ))}
+      </View>
+    </ScrollView>
+  );
+}
+
+// ─── Shared: Network selection list ───────────────────────────────────────
+function NetworkSelectList({ networks, coin, mode, onSelect }: {
+  networks: DepositNetwork[];
+  coin: string;
+  mode: "deposit" | "withdraw";
+  onSelect: (n: DepositNetwork) => void;
 }) {
   const { colors } = useTheme();
-  const insets = useSafeAreaInsets();
-  const [copied, setCopied] = useState(false);
+  return (
+    <ScrollView contentContainerStyle={{ paddingBottom: 40 }}>
+      {/* Warning */}
+      <View style={{ flexDirection: "row", gap: 10, margin: 16, padding: 14, backgroundColor: "#F0B90B12", borderRadius: 12 }}>
+        <Feather name="alert-triangle" size={15} color="#F0B90B" style={{ marginTop: 1 }} />
+        <Text style={{ flex: 1, fontSize: 12, fontFamily: "Inter_400Regular", color: "#F0B90B", lineHeight: 18 }}>
+          Ensure you select the correct network. Sending to the wrong network may result in permanent loss of funds.
+        </Text>
+      </View>
 
-  const copyAddress = async () => {
+      {networks.length === 0 ? (
+        <View style={{ alignItems: "center", paddingVertical: 60, gap: 12 }}>
+          <Feather name="alert-circle" size={44} color={colors.border} />
+          <Text style={{ fontSize: 15, fontFamily: "Inter_600SemiBold", color: colors.foreground }}>Not supported yet</Text>
+          <Text style={{ fontSize: 13, fontFamily: "Inter_400Regular", color: colors.mutedForeground, textAlign: "center", paddingHorizontal: 32 }}>
+            {coin} {mode} is not yet available. Please contact support.
+          </Text>
+        </View>
+      ) : (
+        <View style={{ backgroundColor: colors.card, marginHorizontal: 16, borderRadius: 16, overflow: "hidden" }}>
+          {networks.map((n, i) => {
+            const meta = NETWORK_META[n.network];
+            return (
+              <TouchableOpacity
+                key={n.network}
+                onPress={() => onSelect(n)}
+                activeOpacity={0.75}
+                style={[{ padding: 16, gap: 10 }, i < networks.length - 1 && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border }]}
+              >
+                <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+                  <View style={{ flex: 1, gap: 4 }}>
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                      <Text style={{ fontSize: 14, fontFamily: "Inter_700Bold", color: colors.foreground }}>{n.label ?? n.network}</Text>
+                      <View style={{ backgroundColor: colors.secondary, borderRadius: 6, paddingHorizontal: 7, paddingVertical: 2 }}>
+                        <Text style={{ fontSize: 10, fontFamily: "Inter_600SemiBold", color: colors.mutedForeground }}>{n.network}</Text>
+                      </View>
+                      {n.memoRequired && (
+                        <View style={{ backgroundColor: "#F0B90B18", borderRadius: 6, paddingHorizontal: 7, paddingVertical: 2 }}>
+                          <Text style={{ fontSize: 10, fontFamily: "Inter_600SemiBold", color: "#F0B90B" }}>Memo</Text>
+                        </View>
+                      )}
+                    </View>
+                  </View>
+                  <Feather name="chevron-right" size={16} color={colors.mutedForeground} />
+                </View>
+                {meta && (
+                  <View style={{ flexDirection: "row", gap: 20 }}>
+                    <View>
+                      <Text style={{ fontSize: 10, fontFamily: "Inter_400Regular", color: colors.mutedForeground }}>Expected Arrival</Text>
+                      <Text style={{ fontSize: 12, fontFamily: "Inter_600SemiBold", color: colors.foreground }}>{meta.arrival}</Text>
+                    </View>
+                    <View>
+                      <Text style={{ fontSize: 10, fontFamily: "Inter_400Regular", color: colors.mutedForeground }}>
+                        {mode === "deposit" ? "Min. Deposit" : "Network Fee"}
+                      </Text>
+                      <Text style={{ fontSize: 12, fontFamily: "Inter_600SemiBold", color: colors.foreground }}>
+                        {mode === "deposit" ? meta.minDeposit : meta.withdrawFee}
+                      </Text>
+                    </View>
+                    <View>
+                      <Text style={{ fontSize: 10, fontFamily: "Inter_400Regular", color: colors.mutedForeground }}>Confirmations</Text>
+                      <Text style={{ fontSize: 12, fontFamily: "Inter_600SemiBold", color: colors.foreground }}>{meta.confirms}</Text>
+                    </View>
+                  </View>
+                )}
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+      )}
+    </ScrollView>
+  );
+}
+
+// ─── DepositModal ──────────────────────────────────────────────────────────
+function DepositModal({ visible, coins, onClose }: { visible: boolean; coins: string[]; onClose: () => void }) {
+  const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
+  const { getDepositNetworks, getDepositAddress } = useUserWallet();
+
+  const [step, setStep] = useState<"coin" | "network" | "address">("coin");
+  const [selectedCoin, setSelectedCoin] = useState("");
+  const [selectedNetwork, setSelectedNetwork] = useState<DepositNetwork | null>(null);
+  const [networks, setNetworks] = useState<DepositNetwork[]>([]);
+  const [address, setAddress] = useState<DepositAddress | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [copiedAddr, setCopiedAddr] = useState(false);
+  const [copiedMemo, setCopiedMemo] = useState(false);
+
+  const handleClose = () => {
+    setStep("coin"); setSelectedCoin(""); setSelectedNetwork(null);
+    setNetworks([]); setAddress(null); onClose();
+  };
+
+  const handleBack = () => {
+    if (step === "address") { setStep(networks.length === 1 ? "coin" : "network"); }
+    else if (step === "network") setStep("coin");
+    else handleClose();
+  };
+
+  const fetchAddress = async (coin: string, net: DepositNetwork) => {
+    setLoading(true);
+    const addr = await getDepositAddress(coin, net.network);
+    setAddress(addr);
+    setLoading(false);
+    setStep("address");
+  };
+
+  const handleSelectCoin = async (coin: string) => {
+    setSelectedCoin(coin);
+    setLoading(true);
+    setStep("network");
+    const nets = await getDepositNetworks(coin);
+    setNetworks(nets);
+    if (nets.length === 1) {
+      setSelectedNetwork(nets[0]);
+      await fetchAddress(coin, nets[0]);
+    } else {
+      setLoading(false);
+    }
+  };
+
+  const handleSelectNetwork = async (n: DepositNetwork) => {
+    setSelectedNetwork(n);
+    await fetchAddress(selectedCoin, n);
+  };
+
+  const coinColor = DEP_COLORS[selectedCoin] ?? "#848E9C";
+
+  const copyAddr = async () => {
     if (!address?.address) return;
     await Clipboard.setStringAsync(address.address);
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 2000);
+    setCopiedAddr(true);
+    setTimeout(() => setCopiedAddr(false), 2500);
   };
 
-  const stepTitle = step === "coin" ? "Select Coin" : step === "network" ? "Select Network" : "Deposit Address";
+  const copyMemo = async () => {
+    if (!address?.memo) return;
+    await Clipboard.setStringAsync(address.memo);
+    Haptics.selectionAsync();
+    setCopiedMemo(true);
+    setTimeout(() => setCopiedMemo(false), 2500);
+  };
+
+  const title = step === "coin" ? "Deposit Crypto" : `Deposit ${selectedCoin}`;
+  const netMeta = selectedNetwork ? NETWORK_META[selectedNetwork.network] : null;
 
   return (
-    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onBack}>
+    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={handleBack}>
       <View style={[styles.transferContainer, { backgroundColor: colors.background, paddingBottom: insets.bottom + 20 }]}>
         <View style={[styles.transferHeader, { borderBottomColor: colors.border }]}>
-          <TouchableOpacity onPress={onBack}>
+          <TouchableOpacity onPress={handleBack}>
             <Feather name={step === "coin" ? "x" : "arrow-left"} size={22} color={colors.foreground} />
           </TouchableOpacity>
-          <Text style={[styles.transferTitle, { color: colors.foreground }]}>{stepTitle}</Text>
+          <Text style={[styles.transferTitle, { color: colors.foreground }]}>{title}</Text>
           <View style={{ width: 22 }} />
         </View>
 
         {loading ? (
-          <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
+          <View style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: 16 }}>
             <ActivityIndicator size="large" color={colors.primary} />
-            <Text style={{ marginTop: 12, fontSize: 13, fontFamily: "Inter_400Regular", color: colors.mutedForeground }}>
-              Loading…
-            </Text>
+            <Text style={{ fontSize: 13, fontFamily: "Inter_400Regular", color: colors.mutedForeground }}>Loading…</Text>
           </View>
         ) : step === "coin" ? (
-          <ScrollView contentContainerStyle={{ padding: 16, gap: 8 }}>
-            <Text style={[styles.transferLabel, { color: colors.mutedForeground, paddingHorizontal: 4, marginBottom: 4 }]}>
-              Choose the crypto you want to deposit
-            </Text>
-            {coins.map((sym) => (
-              <TouchableOpacity
-                key={sym}
-                onPress={() => onSelectCoin(sym)}
-                style={[styles.depositCoinRow, { backgroundColor: colors.card, borderColor: colors.border }]}
-                activeOpacity={0.8}
-              >
-                <View style={[styles.depositCoinIcon, { backgroundColor: (DEP_COLORS[sym] ?? "#848E9C") + "22" }]}>
-                  <Text style={{ fontSize: 14, fontFamily: "Inter_700Bold", color: DEP_COLORS[sym] ?? "#848E9C" }}>{sym.slice(0,3)}</Text>
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={{ fontSize: 14, fontFamily: "Inter_600SemiBold", color: colors.foreground }}>{sym}</Text>
-                </View>
-                <Feather name="chevron-right" size={16} color={colors.mutedForeground} />
-              </TouchableOpacity>
-            ))}
-          </ScrollView>
+          <CoinSelectList coins={coins} onSelect={handleSelectCoin} />
         ) : step === "network" ? (
-          <ScrollView contentContainerStyle={{ padding: 16, gap: 8 }}>
-            <Text style={[styles.transferLabel, { color: colors.mutedForeground, paddingHorizontal: 4, marginBottom: 4 }]}>
-              Select the {selectedCoin} network
-            </Text>
-            {networks.length === 0 ? (
-              <View style={{ alignItems: "center", paddingVertical: 40, gap: 12 }}>
-                <Feather name="alert-circle" size={40} color={colors.border} />
-                <Text style={{ fontSize: 14, fontFamily: "Inter_600SemiBold", color: colors.foreground }}>Not supported yet</Text>
-                <Text style={{ fontSize: 13, fontFamily: "Inter_400Regular", color: colors.mutedForeground, textAlign: "center" }}>
-                  {selectedCoin} deposits are not available yet. Please contact support.
+          <NetworkSelectList networks={networks} coin={selectedCoin} mode="deposit" onSelect={handleSelectNetwork} />
+        ) : (
+          <ScrollView contentContainerStyle={{ padding: 20, gap: 18, alignItems: "center" }} showsVerticalScrollIndicator={false}>
+            {/* QR Code */}
+            {address?.address ? (
+              <View style={{ backgroundColor: "#fff", padding: 18, borderRadius: 20, borderWidth: 3, borderColor: coinColor + "50", alignItems: "center", gap: 12, shadowColor: "#000", shadowOpacity: 0.08, shadowRadius: 12, shadowOffset: { width: 0, height: 4 }, elevation: 4 }}>
+                <QRCode value={address.address} size={190} color="#000" backgroundColor="#fff" />
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: coinColor + "18", paddingHorizontal: 14, paddingVertical: 6, borderRadius: 20 }}>
+                  <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: coinColor }} />
+                  <Text style={{ fontSize: 12, fontFamily: "Inter_700Bold", color: coinColor, letterSpacing: 0.3 }}>{selectedNetwork?.label ?? selectedNetwork?.network}</Text>
+                </View>
+              </View>
+            ) : null}
+
+            <View style={{ width: "100%", gap: 12 }}>
+              {/* Warning */}
+              <View style={{ backgroundColor: "#F0B90B12", borderRadius: 12, padding: 14, flexDirection: "row", gap: 10 }}>
+                <Feather name="alert-triangle" size={15} color="#F0B90B" style={{ marginTop: 1 }} />
+                <Text style={{ flex: 1, fontSize: 12, fontFamily: "Inter_400Regular", color: "#F0B90B", lineHeight: 18 }}>
+                  Only send <Text style={{ fontFamily: "Inter_700Bold" }}>{selectedCoin}</Text> on the <Text style={{ fontFamily: "Inter_700Bold" }}>{selectedNetwork?.label ?? selectedNetwork?.network}</Text> network. Wrong asset or network = permanent loss.
                 </Text>
               </View>
-            ) : (
-              networks.map((n) => (
+
+              {/* Address card */}
+              <View style={{ backgroundColor: colors.card, borderRadius: 16, padding: 18, gap: 14 }}>
+                <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+                  <Text style={{ fontSize: 11, fontFamily: "Inter_600SemiBold", color: colors.mutedForeground, letterSpacing: 0.8 }}>ADDRESS</Text>
+                  <View style={{ backgroundColor: "#0ECB8118", borderRadius: 8, paddingHorizontal: 10, paddingVertical: 3 }}>
+                    <Text style={{ fontSize: 10, fontFamily: "Inter_700Bold", color: "#0ECB81" }}>Unique to you</Text>
+                  </View>
+                </View>
+                <View style={{ backgroundColor: colors.secondary, borderRadius: 12, padding: 14, flexDirection: "row", alignItems: "center", gap: 10 }}>
+                  <Text style={{ flex: 1, fontSize: 12, fontFamily: "Inter_400Regular", color: colors.foreground, lineHeight: 20 }} selectable>{address?.address ?? "—"}</Text>
+                  <TouchableOpacity onPress={copyAddr} activeOpacity={0.7} style={{ padding: 6, backgroundColor: copiedAddr ? "#0ECB8118" : colors.border + "40", borderRadius: 8 }}>
+                    <Feather name={copiedAddr ? "check" : "copy"} size={17} color={copiedAddr ? "#0ECB81" : colors.primary} />
+                  </TouchableOpacity>
+                </View>
+
+                {address?.memo ? (
+                  <>
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                      <Text style={{ fontSize: 11, fontFamily: "Inter_600SemiBold", color: colors.mutedForeground, letterSpacing: 0.8, flex: 1 }}>MEMO / TAG</Text>
+                      <View style={{ backgroundColor: "#FF4B4B18", borderRadius: 8, paddingHorizontal: 10, paddingVertical: 3 }}>
+                        <Text style={{ fontSize: 10, fontFamily: "Inter_700Bold", color: "#FF4B4B" }}>REQUIRED</Text>
+                      </View>
+                    </View>
+                    <View style={{ backgroundColor: colors.secondary, borderRadius: 12, padding: 14, flexDirection: "row", alignItems: "center", gap: 10 }}>
+                      <Text style={{ flex: 1, fontSize: 18, fontFamily: "Inter_700Bold", color: "#F0B90B", letterSpacing: 2 }} selectable>{address.memo}</Text>
+                      <TouchableOpacity onPress={copyMemo} activeOpacity={0.7} style={{ padding: 6, backgroundColor: copiedMemo ? "#0ECB8118" : colors.border + "40", borderRadius: 8 }}>
+                        <Feather name={copiedMemo ? "check" : "copy"} size={17} color={copiedMemo ? "#0ECB81" : colors.primary} />
+                      </TouchableOpacity>
+                    </View>
+                    <View style={{ backgroundColor: "#FF4B4B12", borderRadius: 10, padding: 10, flexDirection: "row", gap: 8 }}>
+                      <Feather name="alert-circle" size={13} color="#FF4B4B" style={{ marginTop: 1 }} />
+                      <Text style={{ flex: 1, fontSize: 11, fontFamily: "Inter_400Regular", color: "#FF4B4B", lineHeight: 16 }}>
+                        Memo is required. Deposits without memo cannot be recovered.
+                      </Text>
+                    </View>
+                  </>
+                ) : null}
+              </View>
+
+              {/* Network info */}
+              {netMeta && (
+                <View style={{ backgroundColor: colors.card, borderRadius: 16, padding: 18, gap: 12 }}>
+                  <Text style={{ fontSize: 12, fontFamily: "Inter_700Bold", color: colors.foreground }}>Deposit Info</Text>
+                  {[
+                    { label: "Expected Arrival", value: netMeta.arrival },
+                    { label: "Required Confirmations", value: netMeta.confirms },
+                    { label: "Minimum Deposit", value: netMeta.minDeposit },
+                  ].map(row => (
+                    <View key={row.label} style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+                      <Text style={{ fontSize: 12, fontFamily: "Inter_400Regular", color: colors.mutedForeground }}>{row.label}</Text>
+                      <Text style={{ fontSize: 12, fontFamily: "Inter_600SemiBold", color: colors.foreground }}>{row.value}</Text>
+                    </View>
+                  ))}
+                </View>
+              )}
+
+              {/* Share / Done */}
+              <View style={{ flexDirection: "row", gap: 12 }}>
                 <TouchableOpacity
-                  key={n.network}
-                  onPress={() => onSelectNetwork(n.network)}
-                  style={[styles.depositCoinRow, { backgroundColor: colors.card, borderColor: colors.border }]}
+                  style={[styles.confirmBtn, { flex: 1, backgroundColor: colors.secondary, borderWidth: 1, borderColor: colors.border }]}
+                  onPress={() => address?.address && Share.share({ message: `My ${selectedCoin} deposit address (${selectedNetwork?.label ?? selectedNetwork?.network}):\n${address.address}${address.memo ? `\nMemo: ${address.memo}` : ""}` })}
                   activeOpacity={0.8}
                 >
-                  <View style={[styles.depositCoinIcon, { backgroundColor: colors.secondary }]}>
-                    <Feather name="layers" size={18} color={colors.mutedForeground} />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={{ fontSize: 14, fontFamily: "Inter_600SemiBold", color: colors.foreground }}>{n.label ?? n.network}</Text>
-                    <Text style={{ fontSize: 12, fontFamily: "Inter_400Regular", color: colors.mutedForeground }}>{n.network}</Text>
-                  </View>
-                  <Feather name="chevron-right" size={16} color={colors.mutedForeground} />
+                  <Feather name="share-2" size={15} color={colors.foreground} />
+                  <Text style={[styles.confirmBtnText, { color: colors.foreground }]}>Share</Text>
                 </TouchableOpacity>
-              ))
-            )}
-          </ScrollView>
-        ) : (
-          <ScrollView contentContainerStyle={{ padding: 16, gap: 16 }}>
-            {address ? (
-              <>
-                <View style={{ flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: colors.card, borderRadius: 12, padding: 12 }}>
-                  <View style={[{ width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center" }, { backgroundColor: (DEP_COLORS[selectedCoin] ?? "#848E9C") + "22" }]}>
-                    <Text style={{ fontSize: 13, fontFamily: "Inter_700Bold", color: DEP_COLORS[selectedCoin] ?? "#848E9C" }}>{selectedCoin}</Text>
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={{ fontSize: 13, fontFamily: "Inter_600SemiBold", color: colors.foreground }}>{selectedCoin} Deposit</Text>
-                    <Text style={{ fontSize: 11, fontFamily: "Inter_400Regular", color: colors.mutedForeground }}>
-                      Network: {address.label ?? selectedNetwork}
-                    </Text>
-                  </View>
-                </View>
-
-                <View style={{ backgroundColor: colors.card, borderRadius: 14, padding: 16, gap: 12 }}>
-                  <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                    <Text style={{ fontSize: 11, fontFamily: "Inter_600SemiBold", color: colors.mutedForeground, letterSpacing: 0.6, flex: 1 }}>YOUR UNIQUE DEPOSIT ADDRESS</Text>
-                    <View style={{ backgroundColor: "#0ECB8118", borderRadius: 6, paddingHorizontal: 8, paddingVertical: 2 }}>
-                      <Text style={{ fontSize: 10, fontFamily: "Inter_600SemiBold", color: "#0ECB81" }}>Unique to you</Text>
-                    </View>
-                  </View>
-                  <View style={{ backgroundColor: colors.secondary, borderRadius: 10, padding: 14, flexDirection: "row", alignItems: "center", gap: 10 }}>
-                    <Text style={{ flex: 1, fontSize: 13, fontFamily: "Inter_400Regular", color: colors.foreground }}>{address.address}</Text>
-                    <TouchableOpacity onPress={copyAddress} activeOpacity={0.7}>
-                      <Feather name={copied ? "check" : "copy"} size={18} color={copied ? colors.success : colors.primary} />
-                    </TouchableOpacity>
-                  </View>
-                  {address.memo ? (
-                    <>
-                      <Text style={{ fontSize: 11, fontFamily: "Inter_600SemiBold", color: colors.mutedForeground, letterSpacing: 0.6 }}>MEMO / TAG (REQUIRED)</Text>
-                      <View style={{ backgroundColor: colors.secondary, borderRadius: 10, padding: 12, flexDirection: "row", alignItems: "center", gap: 10 }}>
-                        <Text style={{ flex: 1, fontSize: 13, fontFamily: "Inter_600SemiBold", color: "#F0B90B" }}>{address.memo}</Text>
-                        <TouchableOpacity onPress={async () => { await Clipboard.setStringAsync(address.memo); Haptics.selectionAsync(); }} activeOpacity={0.7}>
-                          <Feather name="copy" size={16} color={colors.primary} />
-                        </TouchableOpacity>
-                      </View>
-                    </>
-                  ) : null}
-                </View>
-
-                <View style={{ backgroundColor: "#F0B90B12", borderRadius: 10, padding: 12, flexDirection: "row", gap: 8 }}>
-                  <Feather name="alert-triangle" size={14} color="#F0B90B" style={{ marginTop: 1 }} />
-                  <Text style={{ flex: 1, fontSize: 12, fontFamily: "Inter_400Regular", color: "#F0B90B", lineHeight: 18 }}>
-                    Only send {selectedCoin} on the {address.label ?? selectedNetwork} network. Sending on the wrong network may result in permanent loss.
-                  </Text>
-                </View>
-
-                <View style={{ backgroundColor: colors.card, borderRadius: 12, padding: 14, gap: 6 }}>
-                  <Text style={{ fontSize: 12, fontFamily: "Inter_600SemiBold", color: colors.foreground }}>How it works:</Text>
-                  <Text style={{ fontSize: 12, fontFamily: "Inter_400Regular", color: colors.mutedForeground, lineHeight: 18 }}>
-                    This address is exclusively yours. When you send {selectedCoin} to it, our system detects the deposit and credits your account automatically. Allow 1–3 network confirmations (usually under 30 min).
-                  </Text>
-                </View>
-
-                <TouchableOpacity style={[styles.confirmBtn, { backgroundColor: colors.primary }]} onPress={onDone} activeOpacity={0.85}>
+                <TouchableOpacity style={[styles.confirmBtn, { flex: 1, backgroundColor: colors.primary }]} onPress={handleClose} activeOpacity={0.85}>
                   <Text style={[styles.confirmBtnText, { color: colors.primaryForeground }]}>Done</Text>
                 </TouchableOpacity>
-              </>
-            ) : (
-              <View style={{ alignItems: "center", paddingVertical: 40, gap: 12 }}>
-                <Feather name="alert-circle" size={40} color={colors.border} />
-                <Text style={{ fontSize: 14, fontFamily: "Inter_600SemiBold", color: colors.foreground }}>Failed to load address</Text>
-                <Text style={{ fontSize: 13, fontFamily: "Inter_400Regular", color: colors.mutedForeground, textAlign: "center", paddingHorizontal: 20 }}>
-                  Could not retrieve your {selectedCoin} deposit address. Please try again or contact support.
-                </Text>
               </View>
-            )}
+            </View>
           </ScrollView>
         )}
       </View>
@@ -820,114 +995,244 @@ function DepositModal({ visible, coins, step, selectedCoin, selectedNetwork, net
   );
 }
 
+// ─── WithdrawModal ─────────────────────────────────────────────────────────
 function WithdrawModal({ visible, onClose }: { visible: boolean; onClose: () => void }) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const { getPrice } = useLivePrice();
-  const { balances: userBalances, submitWithdrawal } = useUserWallet();
-  const [selectedCoin, setSelectedCoin] = useState("BTC");
+  const { balances: userBalances, submitWithdrawal, tradableCoins, getDepositNetworks } = useUserWallet();
+
+  const [step, setStep] = useState<"coin" | "network" | "form">("coin");
+  const [selectedCoin, setSelectedCoin] = useState("");
+  const [selectedNetwork, setSelectedNetwork] = useState<DepositNetwork | null>(null);
+  const [networks, setNetworks] = useState<DepositNetwork[]>([]);
+  const [networksLoading, setNetworksLoading] = useState(false);
+  const [toAddress, setToAddress] = useState("");
   const [amount, setAmount] = useState("");
-  const [address, setAddress] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
-  const coinsWithBalance = userBalances.filter((c) => c.available > 0);
-  const coinBal = userBalances.find((c) => c.coin === selectedCoin);
+  const displayCoins = tradableCoins.length > 0 ? tradableCoins : ["BTC","ETH","USDT","USDC","SOL","BNB"];
+  const coinBal = userBalances.find(c => c.coin === selectedCoin);
+  const available = coinBal?.available ?? 0;
   const numAmt = parseFloat(amount) || 0;
   const liveP = getPrice(selectedCoin);
   const price = liveP > 0 ? liveP : (COIN_PRICES[selectedCoin] ?? 1);
   const usdValue = numAmt * price;
-  const available = coinBal?.available ?? 0;
+  const netMeta = selectedNetwork ? NETWORK_META[selectedNetwork.network] : null;
+  const coinColor = DEP_COLORS[selectedCoin] ?? "#848E9C";
 
-  const handleWithdraw = async () => {
-    if (!address.trim()) { Alert.alert("Invalid Address", "Please enter a destination address."); return; }
-    if (numAmt <= 0) { Alert.alert("Invalid Amount", "Please enter a valid amount."); return; }
-    if (available < numAmt) { Alert.alert("Insufficient Balance", `You only have ${available.toFixed(6)} ${selectedCoin}.`); return; }
-    setSubmitting(true);
-    try {
-      await submitWithdrawal({ coin: selectedCoin, network: "Native", amount: numAmt, toAddress: address.trim() });
-      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      Alert.alert("Withdrawal Submitted", `${numAmt} ${selectedCoin} withdrawal request submitted. It will be processed and sent to your address within 24 hours.`);
-      setAmount("");
-      setAddress("");
-      onClose();
-    } catch (e: any) {
-      Alert.alert("Error", e.message ?? "Failed to submit withdrawal. Please try again.");
-    } finally {
-      setSubmitting(false);
+  const handleClose = () => {
+    setStep("coin"); setSelectedCoin(""); setSelectedNetwork(null);
+    setNetworks([]); setToAddress(""); setAmount(""); onClose();
+  };
+
+  const handleBack = () => {
+    if (step === "form") setStep(networks.length === 1 ? "coin" : "network");
+    else if (step === "network") setStep("coin");
+    else handleClose();
+  };
+
+  const handleSelectCoin = async (coin: string) => {
+    setSelectedCoin(coin);
+    setNetworksLoading(true);
+    setStep("network");
+    const nets = await getDepositNetworks(coin);
+    setNetworks(nets);
+    setNetworksLoading(false);
+    if (nets.length === 1) {
+      setSelectedNetwork(nets[0]);
+      setStep("form");
     }
   };
 
-  const displayCoins: { coin: string; available: number }[] = coinsWithBalance.length > 0
-    ? coinsWithBalance.map((c) => ({ coin: c.coin, available: c.available }))
-    : ["BTC","ETH","USDT","USDC","SOL","BNB"].map((sym) => ({ coin: sym, available: 0 }));
+  const handleSelectNetwork = (n: DepositNetwork) => {
+    setSelectedNetwork(n);
+    setStep("form");
+  };
+
+  const handleWithdraw = async () => {
+    if (!toAddress.trim()) { Alert.alert("Invalid Address", "Please enter a destination address."); return; }
+    if (numAmt <= 0) { Alert.alert("Invalid Amount", "Please enter a valid amount."); return; }
+    if (available < numAmt) { Alert.alert("Insufficient Balance", `You only have ${available.toFixed(8)} ${selectedCoin} available.`); return; }
+
+    Alert.alert(
+      "Confirm Withdrawal",
+      `Coin: ${selectedCoin}\nNetwork: ${selectedNetwork?.label ?? selectedNetwork?.network}\nAmount: ${numAmt} ${selectedCoin}\nTo: ${toAddress.length > 30 ? toAddress.slice(0, 16) + "…" + toAddress.slice(-12) : toAddress}`,
+      [
+        { text: "Cancel", style: "cancel" },
+        { text: "Confirm", style: "destructive", onPress: async () => {
+          setSubmitting(true);
+          try {
+            await submitWithdrawal({ coin: selectedCoin, network: selectedNetwork?.network ?? "Native", amount: numAmt, toAddress: toAddress.trim() });
+            Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+            Alert.alert("Submitted", `Your withdrawal of ${numAmt} ${selectedCoin} has been submitted and will be processed within 24 hours.`);
+            handleClose();
+          } catch (e: any) {
+            Alert.alert("Error", e.message ?? "Failed to submit withdrawal.");
+          } finally {
+            setSubmitting(false);
+          }
+        }},
+      ]
+    );
+  };
+
+  const title = step === "coin" ? "Withdraw Crypto" : `Withdraw ${selectedCoin}`;
 
   return (
-    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
+    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={handleBack}>
       <View style={[styles.transferContainer, { backgroundColor: colors.background, paddingBottom: insets.bottom + 20 }]}>
         <View style={[styles.transferHeader, { borderBottomColor: colors.border }]}>
-          <TouchableOpacity onPress={onClose}>
-            <Feather name="x" size={22} color={colors.foreground} />
+          <TouchableOpacity onPress={handleBack}>
+            <Feather name={step === "coin" ? "x" : "arrow-left"} size={22} color={colors.foreground} />
           </TouchableOpacity>
-          <Text style={[styles.transferTitle, { color: colors.foreground }]}>Withdraw</Text>
+          <Text style={[styles.transferTitle, { color: colors.foreground }]}>{title}</Text>
           <View style={{ width: 22 }} />
         </View>
-        <ScrollView contentContainerStyle={{ padding: 20, gap: 16 }}>
-          <Text style={[styles.transferLabel, { color: colors.mutedForeground }]}>Select Asset</Text>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-            {displayCoins.map((coin) => (
-              <TouchableOpacity
-                key={coin.coin}
-                onPress={() => setSelectedCoin(coin.coin)}
-                style={[styles.assetChip, { backgroundColor: selectedCoin === coin.coin ? colors.primary : colors.secondary, borderColor: selectedCoin === coin.coin ? colors.primary : colors.border }]}
-              >
-                <View style={[styles.chipDot, { backgroundColor: DEP_COLORS[coin.coin] ?? "#848E9C" }]} />
-                <Text style={[styles.assetChipText, { color: selectedCoin === coin.coin ? colors.primaryForeground : colors.foreground }]}>{coin.coin}</Text>
-              </TouchableOpacity>
-            ))}
-          </ScrollView>
 
-          <View style={[styles.amountSection, { backgroundColor: colors.card, borderColor: colors.border, gap: 12 }]}>
-            <Text style={[styles.transferLabel, { color: colors.mutedForeground }]}>Destination Address</Text>
-            <TextInput
-              style={[{ fontSize: 13, fontFamily: "Inter_400Regular", color: colors.foreground, backgroundColor: colors.secondary, borderRadius: 10, padding: 12, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border }]}
-              placeholder={`${selectedCoin} wallet address`}
-              placeholderTextColor={colors.mutedForeground}
-              value={address}
-              onChangeText={setAddress}
-              autoCapitalize="none"
-              autoCorrect={false}
-            />
-            <View style={styles.amountHeader}>
-              <Text style={[styles.transferLabel, { color: colors.mutedForeground }]}>Amount</Text>
-              <TouchableOpacity onPress={() => setAmount(available.toFixed(6))}>
-                <Text style={[styles.maxTag, { color: colors.primary }]}>MAX</Text>
-              </TouchableOpacity>
-            </View>
-            <TextInput
-              style={[styles.amountInput, { color: colors.foreground }]}
-              placeholder={`0.000000 ${selectedCoin}`}
-              placeholderTextColor={colors.mutedForeground}
-              value={amount}
-              onChangeText={setAmount}
-              keyboardType="decimal-pad"
-            />
-            <Text style={[styles.amountUsd, { color: colors.mutedForeground }]}>≈ ${usdValue.toFixed(2)}</Text>
-            <Text style={[styles.availText, { color: colors.mutedForeground }]}>
-              Available: {available.toFixed(6)} {selectedCoin}
-            </Text>
+        {networksLoading ? (
+          <View style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: 16 }}>
+            <ActivityIndicator size="large" color={colors.primary} />
+            <Text style={{ fontSize: 13, fontFamily: "Inter_400Regular", color: colors.mutedForeground }}>Loading networks…</Text>
           </View>
+        ) : step === "coin" ? (
+          <CoinSelectList coins={displayCoins} onSelect={handleSelectCoin} />
+        ) : step === "network" ? (
+          <NetworkSelectList networks={networks} coin={selectedCoin} mode="withdraw" onSelect={handleSelectNetwork} />
+        ) : (
+          <ScrollView contentContainerStyle={{ padding: 20, gap: 14 }} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+            {/* Coin + balance summary */}
+            <View style={{ backgroundColor: colors.card, borderRadius: 16, padding: 16, flexDirection: "row", alignItems: "center", gap: 12 }}>
+              <View style={{ width: 46, height: 46, borderRadius: 23, backgroundColor: coinColor + "22", alignItems: "center", justifyContent: "center" }}>
+                <Text style={{ fontSize: 13, fontFamily: "Inter_700Bold", color: coinColor }}>{selectedCoin.slice(0,3)}</Text>
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontSize: 16, fontFamily: "Inter_700Bold", color: colors.foreground }}>{selectedCoin}</Text>
+                <Text style={{ fontSize: 12, fontFamily: "Inter_400Regular", color: colors.mutedForeground }}>{COIN_NAMES_MAP[selectedCoin] ?? selectedCoin}</Text>
+              </View>
+              <View style={{ alignItems: "flex-end", gap: 2 }}>
+                <Text style={{ fontSize: 14, fontFamily: "Inter_700Bold", color: colors.foreground }}>{available.toFixed(6)}</Text>
+                <Text style={{ fontSize: 11, fontFamily: "Inter_400Regular", color: colors.mutedForeground }}>Available</Text>
+              </View>
+            </View>
 
-          <TouchableOpacity
-            style={[styles.confirmBtn, { backgroundColor: submitting ? colors.border : colors.primary }]}
-            onPress={handleWithdraw}
-            activeOpacity={0.85}
-            disabled={submitting}
-          >
-            {submitting ? <ActivityIndicator size="small" color={colors.primaryForeground} /> : (
-              <Text style={[styles.confirmBtnText, { color: colors.primaryForeground }]}>Submit Withdrawal</Text>
+            {/* Network (tappable) */}
+            <TouchableOpacity
+              onPress={() => setStep("network")}
+              style={{ backgroundColor: colors.card, borderRadius: 16, padding: 16, flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}
+              activeOpacity={0.7}
+            >
+              <View>
+                <Text style={{ fontSize: 11, fontFamily: "Inter_600SemiBold", color: colors.mutedForeground, letterSpacing: 0.8, marginBottom: 4 }}>NETWORK</Text>
+                <Text style={{ fontSize: 14, fontFamily: "Inter_700Bold", color: colors.foreground }}>{selectedNetwork?.label ?? selectedNetwork?.network}</Text>
+              </View>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+                <Text style={{ fontSize: 12, fontFamily: "Inter_600SemiBold", color: colors.primary }}>Change</Text>
+                <Feather name="chevron-right" size={14} color={colors.primary} />
+              </View>
+            </TouchableOpacity>
+
+            {/* Address input */}
+            <View style={{ backgroundColor: colors.card, borderRadius: 16, padding: 16, gap: 10 }}>
+              <Text style={{ fontSize: 11, fontFamily: "Inter_600SemiBold", color: colors.mutedForeground, letterSpacing: 0.8 }}>WITHDRAWAL ADDRESS</Text>
+              <View style={{ backgroundColor: colors.secondary, borderRadius: 12, flexDirection: "row", alignItems: "center", borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border }}>
+                <TextInput
+                  style={{ flex: 1, padding: 14, fontSize: 13, fontFamily: "Inter_400Regular", color: colors.foreground }}
+                  placeholder={`Enter ${selectedCoin} address`}
+                  placeholderTextColor={colors.mutedForeground}
+                  value={toAddress}
+                  onChangeText={setToAddress}
+                  autoCapitalize="none"
+                  autoCorrect={false}
+                />
+                <TouchableOpacity
+                  onPress={async () => { const t = await Clipboard.getStringAsync(); if (t) setToAddress(t); }}
+                  style={{ paddingHorizontal: 14 }}
+                  activeOpacity={0.7}
+                >
+                  <Text style={{ fontSize: 13, fontFamily: "Inter_700Bold", color: colors.primary }}>Paste</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+
+            {/* Amount input */}
+            <View style={{ backgroundColor: colors.card, borderRadius: 16, padding: 16, gap: 12 }}>
+              <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+                <Text style={{ fontSize: 11, fontFamily: "Inter_600SemiBold", color: colors.mutedForeground, letterSpacing: 0.8 }}>AMOUNT</Text>
+                <TouchableOpacity onPress={() => setAmount(available.toFixed(8))}>
+                  <Text style={{ fontSize: 13, fontFamily: "Inter_700Bold", color: colors.primary }}>MAX</Text>
+                </TouchableOpacity>
+              </View>
+              <View style={{ backgroundColor: colors.secondary, borderRadius: 12, flexDirection: "row", alignItems: "center", borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, padding: 14 }}>
+                <TextInput
+                  style={{ flex: 1, fontSize: 22, fontFamily: "Inter_700Bold", color: colors.foreground }}
+                  placeholder="0.00"
+                  placeholderTextColor={colors.mutedForeground}
+                  value={amount}
+                  onChangeText={setAmount}
+                  keyboardType="decimal-pad"
+                />
+                <Text style={{ fontSize: 14, fontFamily: "Inter_600SemiBold", color: colors.mutedForeground }}>{selectedCoin}</Text>
+              </View>
+              <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
+                <Text style={{ fontSize: 12, fontFamily: "Inter_400Regular", color: colors.mutedForeground }}>≈ ${usdValue.toFixed(2)} USD</Text>
+                <Text style={{ fontSize: 12, fontFamily: "Inter_400Regular", color: colors.mutedForeground }}>Avail: {available.toFixed(6)} {selectedCoin}</Text>
+              </View>
+              {/* Quick % */}
+              <View style={{ flexDirection: "row", gap: 8 }}>
+                {["25%","50%","75%","100%"].map(p => (
+                  <TouchableOpacity
+                    key={p}
+                    onPress={() => setAmount((available * parseInt(p) / 100).toFixed(8))}
+                    style={{ flex: 1, paddingVertical: 8, borderRadius: 8, backgroundColor: colors.secondary, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, alignItems: "center" }}
+                    activeOpacity={0.7}
+                  >
+                    <Text style={{ fontSize: 12, fontFamily: "Inter_600SemiBold", color: colors.mutedForeground }}>{p}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            </View>
+
+            {/* Fee card */}
+            {netMeta && (
+              <View style={{ backgroundColor: colors.card, borderRadius: 16, padding: 16, gap: 10 }}>
+                {[
+                  { label: "Network Fee", value: netMeta.withdrawFee },
+                  { label: "Expected Arrival", value: netMeta.arrival },
+                ].map((row, i) => (
+                  <React.Fragment key={row.label}>
+                    {i > 0 && <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: colors.border }} />}
+                    <View style={{ flexDirection: "row", justifyContent: "space-between" }}>
+                      <Text style={{ fontSize: 12, fontFamily: "Inter_400Regular", color: colors.mutedForeground }}>{row.label}</Text>
+                      <Text style={{ fontSize: 12, fontFamily: "Inter_600SemiBold", color: colors.foreground }}>{row.value}</Text>
+                    </View>
+                  </React.Fragment>
+                ))}
+              </View>
             )}
-          </TouchableOpacity>
-        </ScrollView>
+
+            {/* Warning */}
+            <View style={{ backgroundColor: "#F0B90B12", borderRadius: 12, padding: 14, flexDirection: "row", gap: 10 }}>
+              <Feather name="alert-triangle" size={15} color="#F0B90B" style={{ marginTop: 1 }} />
+              <Text style={{ flex: 1, fontSize: 12, fontFamily: "Inter_400Regular", color: "#F0B90B", lineHeight: 18 }}>
+                Withdrawals are processed within 24 hours. Always verify the destination address and network — crypto transactions cannot be reversed.
+              </Text>
+            </View>
+
+            {/* Submit */}
+            <TouchableOpacity
+              style={[styles.confirmBtn, { backgroundColor: submitting ? colors.border : colors.primary, marginTop: 4 }]}
+              onPress={handleWithdraw}
+              activeOpacity={0.85}
+              disabled={submitting}
+            >
+              {submitting
+                ? <ActivityIndicator size="small" color={colors.primaryForeground} />
+                : <Text style={[styles.confirmBtnText, { color: colors.primaryForeground }]}>Continue</Text>
+              }
+            </TouchableOpacity>
+          </ScrollView>
+        )}
       </View>
     </Modal>
   );
