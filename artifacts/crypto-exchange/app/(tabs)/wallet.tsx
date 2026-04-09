@@ -391,12 +391,6 @@ export default function WalletScreen() {
             <View style={[styles.assetList, { backgroundColor: colors.card, marginHorizontal: 16, borderRadius: 16 }]}>
               {balances.map((coin, index) => {
                 const hasBalance = coin.balance > 0;
-                const coinPrice = (coin as any).price ?? 0;
-                const fmtPrice = coinPrice > 0
-                  ? coinPrice >= 1
-                    ? `$${coinPrice.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-                    : `$${coinPrice.toFixed(6)}`
-                  : "—";
                 return (
                   <View
                     key={coin.symbol}
@@ -414,30 +408,18 @@ export default function WalletScreen() {
                           <Text style={[styles.assetBalance, { color: colors.mutedForeground }]}>{coin.name}</Text>
                         </View>
                         <View style={{ alignItems: "flex-end", gap: 2 }}>
-                          <Text style={[styles.assetUsd, { color: colors.foreground }]}>
-                            {hideBalance
-                              ? "••••"
-                              : hasBalance
-                                ? `$${coin.usdValue.toFixed(2)}`
-                                : fmtPrice}
+                          <Text style={[styles.assetUsd, { color: hasBalance ? colors.foreground : colors.mutedForeground }]}>
+                            {hideBalance ? "••••" : hasBalance ? `$${coin.usdValue.toFixed(2)}` : "$0.00"}
                           </Text>
-                          <Text style={[styles.assetBalance, { color: hasBalance ? colors.mutedForeground : colors.mutedForeground + "80" }]}>
+                          <Text style={[styles.assetBalance, { color: colors.mutedForeground }]}>
                             {hideBalance
                               ? "•••"
                               : hasBalance
                                 ? `${coin.balance.toFixed(coin.balance > 100 ? 4 : 6)} ${coin.symbol}`
-                                : "0.00"}
+                                : `0 ${coin.symbol}`}
                           </Text>
                         </View>
                       </View>
-                      {hasBalance && (
-                        <View style={[styles.priceRow, { borderTopColor: colors.border + "60" }]}>
-                          <Text style={[styles.assetPct, { color: colors.mutedForeground }]}>Price: {fmtPrice}</Text>
-                          <Text style={[styles.assetPct, { color: colors.mutedForeground }]}>
-                            Value: ${coin.usdValue.toFixed(2)}
-                          </Text>
-                        </View>
-                      )}
                     </View>
                   </View>
                 );
