@@ -218,12 +218,6 @@ export default function WalletScreen() {
             <Feather name="bell" size={16} color={colors.mutedForeground} />
             {unreadCount > 0 && <View style={[styles.badge, { backgroundColor: "#FF4B4B" }]}><Text style={styles.badgeText}>{unreadCount > 9 ? "9+" : String(unreadCount)}</Text></View>}
           </TouchableOpacity>
-          <TouchableOpacity style={[styles.navBtn, { backgroundColor: colors.secondary }]} onPress={() => setShowDeposit(true)}>
-            <Feather name="download" size={16} color={colors.mutedForeground} />
-          </TouchableOpacity>
-          <TouchableOpacity style={[styles.navBtn, { backgroundColor: colors.secondary }]} onPress={() => setShowWithdraw(true)}>
-            <Feather name="upload" size={16} color={colors.mutedForeground} />
-          </TouchableOpacity>
           <TouchableOpacity
             style={[styles.navBtn, { backgroundColor: colors.secondary }]}
             onPress={() => Alert.alert("Transaction History", `${transactions.length} transaction${transactions.length !== 1 ? "s" : ""} recorded.\n\nScroll down to see your recent activity.`)}
