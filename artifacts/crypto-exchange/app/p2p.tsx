@@ -22,7 +22,7 @@ import { useAuth } from "@/context/AuthContext";
 
 const API_BASE = process.env.EXPO_PUBLIC_API_BASE ?? "http://localhost:8080";
 
-const P2P_ALL_COINS = ["USDT", "BTC", "ETH", "BNB", "SOL", "XRP"];
+const P2P_ALL_COINS = ["USDT"];
 const P2P_PAYMENT_METHODS = [
   "UPI", "IMPS", "NEFT", "RTGS",
   "PhonePe", "Google Pay", "Paytm",
@@ -131,6 +131,78 @@ export default function P2PScreen() {
   );
 }
 
+// ─── PaymentFilterBar ──────────────────────────────────────────────────────────
+function PaymentFilterBar({ payFilter, setPayFilter, colors }: { payFilter: string; setPayFilter: (v: string) => void; colors: any }) {
+  const [open, setOpen] = useState(false);
+  const methods = ["All", ...P2P_PAYMENT_METHODS];
+
+  return (
+    <>
+      <View style={{
+        flexDirection: "row", alignItems: "center", justifyContent: "space-between",
+        paddingHorizontal: 16, paddingVertical: 10,
+        backgroundColor: colors.card,
+        borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border,
+      }}>
+        {/* Left: USDT badge */}
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 6,
+          backgroundColor: "#26A17B18", borderRadius: 20, paddingHorizontal: 12, paddingVertical: 5,
+          borderWidth: 1, borderColor: "#26A17B" }}>
+          <View style={{ width: 14, height: 14, borderRadius: 7, backgroundColor: "#26A17B", alignItems: "center", justifyContent: "center" }}>
+            <Text style={{ fontSize: 7, fontFamily: "Inter_700Bold", color: "#fff" }}>U</Text>
+          </View>
+          <Text style={{ fontSize: 13, fontFamily: "Inter_700Bold", color: "#26A17B" }}>USDT</Text>
+        </View>
+
+        {/* Right: Payment filter dropdown */}
+        <TouchableOpacity onPress={() => setOpen(true)} activeOpacity={0.75}
+          style={{ flexDirection: "row", alignItems: "center", gap: 6,
+            backgroundColor: payFilter !== "All" ? colors.primary + "15" : colors.secondary,
+            borderRadius: 20, paddingHorizontal: 14, paddingVertical: 6,
+            borderWidth: 1, borderColor: payFilter !== "All" ? colors.primary : colors.border }}>
+          <Feather name="credit-card" size={13} color={payFilter !== "All" ? colors.primary : colors.mutedForeground} />
+          <Text style={{ fontSize: 13, fontFamily: "Inter_600SemiBold",
+            color: payFilter !== "All" ? colors.primary : colors.mutedForeground }}>
+            {payFilter === "All" ? "Payment" : payFilter}
+          </Text>
+          <Feather name="chevron-down" size={13} color={payFilter !== "All" ? colors.primary : colors.mutedForeground} />
+        </TouchableOpacity>
+      </View>
+
+      {/* Payment picker modal */}
+      <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
+        <TouchableOpacity style={{ flex: 1, backgroundColor: "#00000060" }} activeOpacity={1} onPress={() => setOpen(false)}>
+          <View style={{ position: "absolute", bottom: 0, left: 0, right: 0,
+            backgroundColor: colors.card, borderTopLeftRadius: 20, borderTopRightRadius: 20,
+            paddingBottom: 32 }}>
+            <View style={{ alignItems: "center", paddingVertical: 12 }}>
+              <View style={{ width: 36, height: 4, borderRadius: 2, backgroundColor: colors.border }} />
+            </View>
+            <Text style={{ fontSize: 16, fontFamily: "Inter_700Bold", color: colors.foreground,
+              paddingHorizontal: 20, paddingBottom: 12 }}>Select Payment Method</Text>
+            <View style={{ borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border }}>
+              {methods.map((m, i) => {
+                const active = payFilter === m;
+                return (
+                  <TouchableOpacity key={m} onPress={() => { setPayFilter(m); setOpen(false); }} activeOpacity={0.7}
+                    style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between",
+                      paddingHorizontal: 20, paddingVertical: 15,
+                      borderBottomWidth: i < methods.length - 1 ? StyleSheet.hairlineWidth : 0,
+                      borderBottomColor: colors.border }}>
+                    <Text style={{ fontSize: 14, fontFamily: active ? "Inter_700Bold" : "Inter_400Regular",
+                      color: active ? colors.primary : colors.foreground }}>{m}</Text>
+                    {active && <Feather name="check" size={16} color={colors.primary} />}
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+          </View>
+        </TouchableOpacity>
+      </Modal>
+    </>
+  );
+}
+
 // ─── BrowseView ────────────────────────────────────────────────────────────────
 function BrowseView({ userId, colors, onOrderOpen }: { userId: string; colors: any; onOrderOpen: (o: P2POrder) => void }) {
   const [side, setSide] = useState<"buy" | "sell">("buy");
@@ -175,48 +247,12 @@ function BrowseView({ userId, colors, onOrderOpen }: { userId: string; colors: a
         ))}
       </View>
 
-      {/* ── Coin selector + payment filter (fixed-height container) ── */}
-      <View style={{ backgroundColor: colors.card, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border }}>
-        {/* Coin pills — FIXED HEIGHT to prevent stretching */}
-        <View style={{ height: 46, justifyContent: "center" }}>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false}
-            contentContainerStyle={{ paddingHorizontal: 14, gap: 8, alignItems: "center" }}>
-            {P2P_ALL_COINS.map(c => {
-              const cc = COIN_COLORS[c] ?? "#848E9C";
-              const active = coin === c;
-              return (
-                <TouchableOpacity key={c} onPress={() => setCoin(c)} activeOpacity={0.75}
-                  style={{ flexDirection: "row", alignItems: "center", gap: 6,
-                    paddingHorizontal: 12, paddingVertical: 5, borderRadius: 20,
-                    backgroundColor: active ? cc + "20" : "transparent",
-                    borderWidth: 1, borderColor: active ? cc : colors.border }}>
-                  <View style={{ width: 14, height: 14, borderRadius: 7, backgroundColor: cc, alignItems: "center", justifyContent: "center" }}>
-                    <Text style={{ fontSize: 7, fontFamily: "Inter_700Bold", color: "#fff" }}>{c.slice(0,1)}</Text>
-                  </View>
-                  <Text style={{ fontSize: 13, fontFamily: active ? "Inter_700Bold" : "Inter_400Regular",
-                    color: active ? cc : colors.mutedForeground }}>{c}</Text>
-                </TouchableOpacity>
-              );
-            })}
-          </ScrollView>
-        </View>
-
-        {/* Payment filter pills — FIXED HEIGHT */}
-        <View style={{ height: 38, justifyContent: "center", borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border + "60" }}>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false}
-            contentContainerStyle={{ paddingHorizontal: 14, gap: 6, alignItems: "center" }}>
-            {["All", ...P2P_PAYMENT_METHODS].map(p => (
-              <TouchableOpacity key={p} onPress={() => setPayFilter(p)} activeOpacity={0.75}
-                style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 6,
-                  backgroundColor: payFilter === p ? colors.primary + "18" : "transparent",
-                  borderWidth: payFilter === p ? 1 : 0, borderColor: colors.primary }}>
-                <Text style={{ fontSize: 11, fontFamily: payFilter === p ? "Inter_700Bold" : "Inter_400Regular",
-                  color: payFilter === p ? colors.primary : colors.mutedForeground, letterSpacing: 0.1 }}>{p}</Text>
-              </TouchableOpacity>
-            ))}
-          </ScrollView>
-        </View>
-      </View>
+      {/* ── Filter bar ── */}
+      <PaymentFilterBar
+        payFilter={payFilter}
+        setPayFilter={setPayFilter}
+        colors={colors}
+      />
 
       {/* ── Column headers ── */}
       <View style={{ flexDirection: "row", paddingHorizontal: 16, paddingVertical: 8,
