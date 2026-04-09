@@ -169,14 +169,6 @@ export default function MarketsScreen() {
         ))}
       </ScrollView>
 
-      {/* Column header */}
-      <View style={[styles.listHeader, { borderBottomColor: colors.border }]}>
-        <Text style={[styles.listHeaderText, { color: colors.mutedForeground, flex: 2.5 }]}>Name</Text>
-        <Text style={[styles.listHeaderText, { color: colors.mutedForeground, flex: 1.5, textAlign: "right" }]}>Price</Text>
-        <Text style={[styles.listHeaderText, { color: colors.mutedForeground, flex: 1, textAlign: "right" }]}>24h %</Text>
-        <Text style={[styles.listHeaderText, { color: colors.mutedForeground, flex: 1.2, textAlign: "right" }]}>Vol</Text>
-      </View>
-
       <FlatList
         ref={listRef}
         data={paginated}
@@ -242,6 +234,13 @@ export default function MarketsScreen() {
                 </ScrollView>
               </View>
             )}
+
+            <View style={[styles.listHeader, { borderBottomColor: colors.border }]}>
+              <Text style={[styles.listHeaderText, { color: colors.mutedForeground, flex: 2.5 }]}>Name</Text>
+              <Text style={[styles.listHeaderText, { color: colors.mutedForeground, flex: 1.5, textAlign: "right" }]}>Price</Text>
+              <Text style={[styles.listHeaderText, { color: colors.mutedForeground, flex: 1, textAlign: "right" }]}>24h %</Text>
+              <Text style={[styles.listHeaderText, { color: colors.mutedForeground, flex: 1.2, textAlign: "right" }]}>Vol</Text>
+            </View>
           </>
         )}
         renderItem={({ item, index }) => (
