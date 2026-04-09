@@ -13,7 +13,8 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme } from "@/context/ThemeContext";
-import { useWallet } from "@/context/WalletContext";
+import { useWallet, COIN_PRICES as WALLET_COIN_PRICES } from "@/context/WalletContext";
+import { useUserWallet } from "@/context/UserWalletContext";
 import { useLivePrice } from "@/context/LivePriceContext";
 import { useNotifications } from "@/context/NotificationsContext";
 import { MARKET_DATA, MarketCoin, formatPrice, formatVolume } from "@/data/marketData";
@@ -74,6 +75,7 @@ export default function MarketsScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { totalCexUsd, cexBalances } = useWallet();
+  const { balances: userBalances } = useUserWallet();
   const { tickers, connected, getPrice, getChange } = useLivePrice();
   const { unreadCount } = useNotifications();
   const [search, setSearch] = useState("");
@@ -112,11 +114,21 @@ export default function MarketsScreen() {
     .sort((a, b) => Math.abs(b.change24h) - Math.abs(a.change24h))
     .slice(0, 5);
 
-  const liveTotalUsd = cexBalances.reduce((sum, coin) => {
-    const livePrice = getPrice(coin.symbol);
-    const price = livePrice > 0 ? livePrice : coin.usdValue / (coin.balance || 1);
-    return sum + coin.balance * price;
-  }, 0) || totalCexUsd;
+  const liveTotalUsd = (() => {
+    if (userBalances.length > 0) {
+      const serverTotal = userBalances.reduce((sum, b) => {
+        const total = b.available + b.locked;
+        const lp = getPrice(b.coin);
+        return sum + (lp > 0 ? total * lp : 0);
+      }, 0);
+      if (serverTotal > 0) return serverTotal;
+    }
+    return cexBalances.reduce((sum, coin) => {
+      const livePrice = getPrice(coin.symbol);
+      const price = livePrice > 0 ? livePrice : coin.usdValue / (coin.balance || 1);
+      return sum + coin.balance * price;
+    }, 0) || totalCexUsd;
+  })();
 
   const tableWidth = COL.name + COL.price + COL.change + COL.vol + COL.mcap;
 
