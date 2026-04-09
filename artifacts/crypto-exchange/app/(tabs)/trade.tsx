@@ -23,14 +23,14 @@ import PriceChart from "@/components/PriceChart";
 import CoinLogo from "@/components/CoinLogo";
 
 const PAIRS = [
-  { label: "BTC/USDT", base: "BTC" },
-  { label: "ETH/USDT", base: "ETH" },
-  { label: "BNB/USDT", base: "BNB" },
-  { label: "SOL/USDT", base: "SOL" },
-  { label: "XRP/USDT", base: "XRP" },
-  { label: "NEAR/USDT", base: "NEAR" },
-  { label: "ARB/USDT", base: "ARB" },
-  { label: "SUI/USDT", base: "SUI" },
+  { label: "BTC", base: "BTC" },
+  { label: "ETH", base: "ETH" },
+  { label: "BNB", base: "BNB" },
+  { label: "SOL", base: "SOL" },
+  { label: "XRP", base: "XRP" },
+  { label: "NEAR", base: "NEAR" },
+  { label: "ARB", base: "ARB" },
+  { label: "SUI", base: "SUI" },
 ];
 const TIME_FRAMES = ["15m", "1H", "4H", "1D", "1W"];
 
