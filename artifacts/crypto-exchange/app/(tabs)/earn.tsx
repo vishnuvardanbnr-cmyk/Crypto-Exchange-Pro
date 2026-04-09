@@ -1,6 +1,7 @@
 import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
-import React, { useState } from "react";
+import { useFocusEffect } from "expo-router";
+import React, { useCallback, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -35,6 +36,10 @@ export default function EarnScreen() {
   const { getPrice } = useLivePrice();
   const { stakingProducts, liquidProducts, earnProducts, allProducts, loading, error, refresh, adminCreateProduct, adminUpdateProduct, adminDeleteProduct } = useEarn();
   const topPad = Platform.OS === "web" ? 67 : insets.top;
+  const scrollRef = useRef<ScrollView>(null);
+  useFocusEffect(useCallback(() => {
+    scrollRef.current?.scrollTo({ y: 0, animated: false });
+  }, []));
   const [activeTab, setActiveTab] = useState<EarnTab>("Staking");
   const [stakeModal, setStakeModal] = useState<null | EarnProduct>(null);
   const [showAdmin, setShowAdmin] = useState(false);
@@ -106,7 +111,7 @@ export default function EarnScreen() {
         ))}
       </View>
 
-      <ScrollView contentContainerStyle={{ padding: 16, gap: 10, paddingBottom: 100 }} showsVerticalScrollIndicator={false}>
+      <ScrollView ref={scrollRef} contentContainerStyle={{ padding: 16, gap: 10, paddingBottom: 100 }} showsVerticalScrollIndicator={false}>
         {activeTab === "Staking" && (
           <View style={[styles.infoBox, { backgroundColor: colors.secondary }]}>
             <Feather name="info" size={14} color={colors.mutedForeground} />

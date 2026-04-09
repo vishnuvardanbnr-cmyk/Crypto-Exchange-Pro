@@ -1,6 +1,7 @@
 import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
-import React, { useState } from "react";
+import { useFocusEffect } from "expo-router";
+import React, { useCallback, useRef, useState } from "react";
 import {
   Alert,
   Modal,
@@ -27,6 +28,10 @@ export default function SwapScreen() {
   const { cexBalances, swapCoins } = useWallet();
   const { getPrice, connected } = useLivePrice();
   const topPad = Platform.OS === "web" ? 67 : insets.top;
+  const scrollRef = useRef<ScrollView>(null);
+  useFocusEffect(useCallback(() => {
+    scrollRef.current?.scrollTo({ y: 0, animated: false });
+  }, []));
 
   const [fromSymbol, setFromSymbol] = useState("USDT");
   const [toSymbol, setToSymbol] = useState("ETH");
@@ -85,7 +90,7 @@ export default function SwapScreen() {
         </View>
       </View>
 
-      <ScrollView contentContainerStyle={{ padding: 16, gap: 8, paddingBottom: 100 }} showsVerticalScrollIndicator={false}>
+      <ScrollView ref={scrollRef} contentContainerStyle={{ padding: 16, gap: 8, paddingBottom: 100 }} showsVerticalScrollIndicator={false}>
         {/* From card */}
         <View style={[styles.swapCard, { backgroundColor: colors.card }]}>
           <Text style={[styles.cardLabel, { color: colors.mutedForeground }]}>You Pay</Text>

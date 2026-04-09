@@ -1,6 +1,6 @@
 import { Feather } from "@expo/vector-icons";
-import { useRouter } from "expo-router";
-import React, { useEffect, useRef, useState } from "react";
+import { useRouter, useFocusEffect } from "expo-router";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   Animated,
   FlatList,
@@ -79,7 +79,12 @@ export default function MarketsScreen() {
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("All");
   const [page, setPage] = useState(1);
+  const listRef = useRef<FlatList>(null);
   const topPad = Platform.OS === "web" ? 67 : insets.top;
+
+  useFocusEffect(useCallback(() => {
+    listRef.current?.scrollToOffset({ offset: 0, animated: false });
+  }, []));
 
   const enriched = MARKET_DATA.map((coin) => {
     const ticker = tickers[coin.symbol];
@@ -152,6 +157,7 @@ export default function MarketsScreen() {
       </View>
 
       <FlatList
+        ref={listRef}
         data={paginated}
         keyExtractor={(item) => item.symbol}
         showsVerticalScrollIndicator={false}

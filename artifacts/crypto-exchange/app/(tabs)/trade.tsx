@@ -1,6 +1,6 @@
 import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
-import { useLocalSearchParams } from "expo-router";
+import { useLocalSearchParams, useFocusEffect } from "expo-router";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -94,6 +94,10 @@ export default function TradeScreen() {
   const [chartTab, setChartTab] = useState<"chart" | "book" | "info">("chart");
   const [showPairModal, setShowPairModal] = useState(false);
   const [pairSearch, setPairSearch] = useState("");
+  const scrollRef = useRef<ScrollView>(null);
+  useFocusEffect(useCallback(() => {
+    scrollRef.current?.scrollTo({ y: 0, animated: false });
+  }, []));
   const [orders, setOrders] = useState<TradeOrder[]>([]);
   const [orderTab, setOrderTab] = useState<"open" | "history">("open");
   const [orderBook, setOrderBook] = useState<{ bids: OrderBookEntry[]; asks: OrderBookEntry[]; source?: string }>({ bids: [], asks: [] });
@@ -267,7 +271,7 @@ export default function TradeScreen() {
       </Modal>
 
       <View style={{ paddingTop: topPad }} />
-      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 100 }} showsVerticalScrollIndicator={false}>
+      <ScrollView ref={scrollRef} style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 100 }} showsVerticalScrollIndicator={false}>
         <View style={[styles.priceHeader, { borderBottomColor: colors.border }]}>
           <TouchableOpacity style={styles.priceHeaderLeft} onPress={() => setShowPairModal(true)} activeOpacity={0.7}>
             <CoinLogo logo={staticCoin.logo} color={staticCoin.color} size={32} />

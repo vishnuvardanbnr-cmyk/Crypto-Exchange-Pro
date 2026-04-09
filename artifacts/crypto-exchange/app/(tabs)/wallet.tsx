@@ -1,7 +1,7 @@
 import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
-import { useRouter } from "expo-router";
-import React, { useState } from "react";
+import { useRouter, useFocusEffect } from "expo-router";
+import React, { useCallback, useRef, useState } from "react";
 import {
   Alert,
   Modal,
@@ -36,6 +36,10 @@ export default function WalletScreen() {
   } = useWallet();
   const { getPrice, connected } = useLivePrice();
   const topPad = Platform.OS === "web" ? 67 : insets.top;
+  const scrollRef = useRef<ScrollView>(null);
+  useFocusEffect(useCallback(() => {
+    scrollRef.current?.scrollTo({ y: 0, animated: false });
+  }, []));
   const [activeTab, setActiveTab] = useState<WalletTab>("CEX");
   const [showSeed, setShowSeed] = useState(false);
   const [showTransfer, setShowTransfer] = useState(false);
@@ -147,7 +151,7 @@ export default function WalletScreen() {
           <CreateDexWallet />
         </ScrollView>
       ) : (
-        <ScrollView contentContainerStyle={{ paddingBottom: 100 }} showsVerticalScrollIndicator={false}>
+        <ScrollView ref={scrollRef} contentContainerStyle={{ paddingBottom: 100 }} showsVerticalScrollIndicator={false}>
           {/* Balance Card */}
           <View style={[styles.balanceCard, { backgroundColor: activeTab === "CEX" ? colors.card : colors.secondary, margin: 16, borderRadius: 20 }]}>
             <View style={styles.balanceCardTop}>
