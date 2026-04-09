@@ -13,6 +13,36 @@ function requireAdmin(req: any, res: any): boolean {
   return true;
 }
 
+// GET /api/admin/tradable-coins — list all coins with enabled status
+router.get("/admin/tradable-coins", async (req, res) => {
+  if (!requireAdmin(req, res)) return;
+  try {
+    const rows = await query(`SELECT coin, enabled, updated_at FROM tradable_coins ORDER BY coin`);
+    res.json({ coins: rows });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// POST /api/admin/tradable-coins/:coin — set enabled true/false
+router.post("/admin/tradable-coins/:coin", async (req, res) => {
+  if (!requireAdmin(req, res)) return;
+  const coin = req.params.coin.toUpperCase();
+  const { enabled } = req.body;
+  if (typeof enabled !== "boolean") return res.status(400).json({ error: "enabled (boolean) required" });
+  try {
+    await query(
+      `INSERT INTO tradable_coins (coin, enabled, label, updated_at)
+       VALUES ($1, $2, $1, NOW())
+       ON CONFLICT (coin) DO UPDATE SET enabled=$2, updated_at=NOW()`,
+      [coin, enabled]
+    );
+    res.json({ ok: true, coin, enabled });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // GET /api/admin/user-deposit-addresses — all per-user unique addresses
 router.get("/admin/user-deposit-addresses", async (req, res) => {
   if (!requireAdmin(req, res)) return;

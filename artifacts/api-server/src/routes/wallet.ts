@@ -14,6 +14,16 @@ function requireUser(req: any, res: any): string | null {
   return userId.trim();
 }
 
+// GET /api/wallet/tradable-coins — public: returns only enabled coins
+router.get("/wallet/tradable-coins", async (req, res) => {
+  try {
+    const rows = await query(`SELECT coin FROM tradable_coins WHERE enabled = true ORDER BY coin`);
+    res.json({ coins: rows.map((r) => r.coin) });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // GET /api/wallet/balances
 router.get("/wallet/balances", async (req, res) => {
   const userId = requireUser(req, res);

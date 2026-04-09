@@ -40,7 +40,7 @@ type WithdrawalRow = { id: number; user_id: string; coin: string; amount: string
 type AddressRow = { id: number; coin: string; network: string; address: string; memo?: string; label?: string };
 type UserAddressRow = { id: number; user_id: string; coin: string; network: string; address: string; memo?: string; created_at: string };
 
-type Panel = "menu" | "credit" | "userAddresses" | "addresses" | "deposits" | "withdrawals";
+type Panel = "menu" | "credit" | "tradableCoins" | "userAddresses" | "addresses" | "deposits" | "withdrawals";
 
 export default function AdminScreen() {
   const { colors } = useTheme();
@@ -108,6 +108,7 @@ export default function AdminScreen() {
   }
 
   if (panel === "credit") return <CreditPanel colors={colors} insets={insets} onBack={() => setPanel("menu")} topPad={topPad} />;
+  if (panel === "tradableCoins") return <TradableCoinsPanel colors={colors} insets={insets} onBack={() => setPanel("menu")} topPad={topPad} />;
   if (panel === "userAddresses") return <UserAddressesPanel colors={colors} insets={insets} onBack={() => setPanel("menu")} topPad={topPad} />;
   if (panel === "addresses") return <AddressesPanel colors={colors} insets={insets} onBack={() => setPanel("menu")} topPad={topPad} />;
   if (panel === "deposits") return <DepositsPanel colors={colors} insets={insets} onBack={() => setPanel("menu")} topPad={topPad} />;
@@ -127,6 +128,7 @@ export default function AdminScreen() {
       <ScrollView contentContainerStyle={{ padding: 16, gap: 10 }}>
         <Text style={[styles.sectionLabel, { color: colors.mutedForeground }]}>WALLET MANAGEMENT</Text>
         <MenuCard icon="plus-circle" iconColor="#0ECB81" title="Credit User Balance" desc="Add funds to a user's account after deposit confirmation" onPress={() => setPanel("credit")} colors={colors} />
+        <MenuCard icon="toggle-right" iconColor="#F0B90B" title="Tradable Coins" desc="Enable or disable coins for deposit and wallet display" onPress={() => setPanel("tradableCoins")} colors={colors} />
         <MenuCard icon="users" iconColor="#628EEA" title="User Deposit Addresses" desc="View each user's unique deposit address per coin" onPress={() => setPanel("userAddresses")} colors={colors} />
         <MenuCard icon="map-pin" iconColor="#F0B90B" title="Admin Hot Wallet" desc="Configure admin sweep-to wallet addresses" onPress={() => setPanel("addresses")} colors={colors} />
         <Text style={[styles.sectionLabel, { color: colors.mutedForeground, marginTop: 8 }]}>REQUESTS</Text>
@@ -235,6 +237,98 @@ function CreditPanel({ colors, insets, onBack, topPad }: any) {
     </View>
   );
 }
+
+type TradableCoinRow = { coin: string; enabled: boolean };
+
+function TradableCoinsPanel({ colors, insets, onBack, topPad }: any) {
+  const [coins, setCoins] = useState<TradableCoinRow[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [toggling, setToggling] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const res = await adminFetch("/api/admin/tradable-coins");
+      const data = await res.json();
+      setCoins(data.coins ?? []);
+    } catch { } finally { setLoading(false); }
+  }, []);
+
+  useEffect(() => { load(); }, [load]);
+
+  const toggle = async (coin: string, currentEnabled: boolean) => {
+    setToggling(coin);
+    try {
+      await adminFetch(`/api/admin/tradable-coins/${coin}`, {
+        method: "POST",
+        body: JSON.stringify({ enabled: !currentEnabled }),
+      });
+      setCoins((prev) => prev.map((c) => c.coin === coin ? { ...c, enabled: !currentEnabled } : c));
+      Haptics.selectionAsync();
+    } catch (e: any) {
+      Alert.alert("Error", e.message);
+    } finally { setToggling(null); }
+  };
+
+  const enabledCount = coins.filter((c) => c.enabled).length;
+
+  return (
+    <View style={[styles.screen, { backgroundColor: colors.background }]}>
+      <View style={[styles.header, { paddingTop: topPad, backgroundColor: colors.card, borderBottomColor: colors.border }]}>
+        <TouchableOpacity onPress={onBack} style={styles.backBtn}><Feather name="arrow-left" size={20} color={colors.foreground} /></TouchableOpacity>
+        <Text style={[styles.headerTitle, { color: colors.foreground }]}>Tradable Coins</Text>
+        <TouchableOpacity onPress={load} style={styles.backBtn}><Feather name="refresh-cw" size={18} color={colors.primary} /></TouchableOpacity>
+      </View>
+
+      <View style={{ paddingHorizontal: 16, paddingVertical: 12, backgroundColor: colors.card + "80", borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border }}>
+        <Text style={{ fontSize: 13, fontFamily: "Inter_400Regular", color: colors.mutedForeground }}>
+          <Text style={{ color: colors.success, fontFamily: "Inter_600SemiBold" }}>{enabledCount}</Text>
+          {" of "}{coins.length} coins enabled — users can deposit enabled coins.{"\n"}Coins with user balances always show in wallets even when disabled.
+        </Text>
+      </View>
+
+      {loading ? (
+        <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}><ActivityIndicator color={colors.primary} size="large" /></View>
+      ) : (
+        <ScrollView contentContainerStyle={{ padding: 16, gap: 8 }}>
+          {coins.map((item) => (
+            <View key={item.coin} style={[styles.addrCard, { backgroundColor: colors.card, borderColor: colors.border, flexDirection: "row", alignItems: "center", paddingVertical: 14 }]}>
+              <View style={[{ width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center", marginRight: 14 }, { backgroundColor: (COIN_COLORS_ADMIN[item.coin] ?? "#848E9C") + "22" }]}>
+                <Text style={{ fontSize: 12, fontFamily: "Inter_700Bold", color: COIN_COLORS_ADMIN[item.coin] ?? "#848E9C" }}>{item.coin}</Text>
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontSize: 15, fontFamily: "Inter_600SemiBold", color: colors.foreground }}>{item.coin}</Text>
+                <Text style={{ fontSize: 11, fontFamily: "Inter_400Regular", color: item.enabled ? colors.success : colors.mutedForeground, marginTop: 2 }}>
+                  {item.enabled ? "Enabled — deposit & wallet" : "Disabled — hidden from deposit"}
+                </Text>
+              </View>
+              {toggling === item.coin ? (
+                <ActivityIndicator size="small" color={colors.primary} />
+              ) : (
+                <TouchableOpacity
+                  onPress={() => toggle(item.coin, item.enabled)}
+                  style={[
+                    styles.toggleBtn,
+                    { backgroundColor: item.enabled ? colors.success : colors.secondary, borderColor: item.enabled ? colors.success : colors.border },
+                  ]}
+                  activeOpacity={0.8}
+                >
+                  <View style={[styles.toggleKnob, { transform: [{ translateX: item.enabled ? 18 : 0 }], backgroundColor: "#fff" }]} />
+                </TouchableOpacity>
+              )}
+            </View>
+          ))}
+        </ScrollView>
+      )}
+    </View>
+  );
+}
+
+const COIN_COLORS_ADMIN: Record<string, string> = {
+  BTC: "#F7931A", ETH: "#627EEA", BNB: "#F0B90B", USDT: "#26A17B", USDC: "#2775CA",
+  SOL: "#9945FF", XRP: "#346AA9", ADA: "#0033AD", DOGE: "#C3A634", AVAX: "#E84142",
+  TRX: "#EF0027", LTC: "#BFBBBB", MATIC: "#8247E5", LINK: "#2A5ADA", ATOM: "#6F7390",
+};
 
 function UserAddressesPanel({ colors, insets, onBack, topPad }: any) {
   const [rows, setRows] = useState<UserAddressRow[]>([]);
@@ -625,4 +719,6 @@ const styles = StyleSheet.create({
   addrCard: { borderRadius: 14, borderWidth: StyleSheet.hairlineWidth, padding: 14 },
   coinBadge: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 },
   approveBtn: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, marginTop: 10, borderRadius: 10, paddingVertical: 10, borderWidth: 1 },
+  toggleBtn: { width: 44, height: 26, borderRadius: 13, borderWidth: 1, justifyContent: "center", paddingHorizontal: 3 },
+  toggleKnob: { width: 20, height: 20, borderRadius: 10 },
 });

@@ -77,6 +77,7 @@ export default function WalletScreen() {
   const {
     balances: userBalances,
     loading: walletLoading,
+    tradableCoins,
     fetchBalances,
     getDepositNetworks,
     getDepositAddress,
@@ -87,27 +88,26 @@ export default function WalletScreen() {
     if (user) fetchBalances();
   }, [user, fetchBalances]));
 
-  // All supported CEX coins — always shown even at zero balance
-  const ALL_CEX_COINS = [
-    "BTC","ETH","BNB","SOL","USDT","USDC","XRP","ADA","DOGE","AVAX",
-    "TRX","LTC","MATIC","LINK","ATOM",
-  ];
-
-  // CEX: merge DB balances with full coin list so every coin is visible
-  const cexSource = ALL_CEX_COINS.map((sym) => {
-    const dbRow = userBalances.find((b) => b.coin === sym);
-    const total = dbRow ? dbRow.available + dbRow.locked : 0;
-    const locked = dbRow ? dbRow.locked : 0;
-    const lp = getPrice(sym);
-    const usdValue = lp > 0 ? total * lp : 0;
-    const color = COIN_COLORS[sym] ?? "#848E9C";
-    return { symbol: sym, name: COIN_NAMES[sym] ?? sym, balance: total, usdValue, change24h: 0, color, logo: "", locked, price: lp };
-  }).sort((a, b) => {
-    // Coins with balance come first, sorted by USD value; zero-balance coins below sorted by symbol
-    if (a.balance > 0 && b.balance === 0) return -1;
-    if (a.balance === 0 && b.balance > 0) return 1;
-    return b.usdValue - a.usdValue;
-  });
+  // CEX: merge DB balances with tradable coins — funded coins always visible even if admin disabled
+  const cexSource = (() => {
+    const fundedCoins = userBalances.filter((b) => b.available + b.locked > 0).map((b) => b.coin);
+    const allToShow = Array.from(new Set([...tradableCoins, ...fundedCoins]));
+    return allToShow
+      .map((sym) => {
+        const dbRow = userBalances.find((b) => b.coin === sym);
+        const total = dbRow ? dbRow.available + dbRow.locked : 0;
+        const locked = dbRow ? dbRow.locked : 0;
+        const lp = getPrice(sym);
+        const usdValue = lp > 0 ? total * lp : 0;
+        const color = COIN_COLORS[sym] ?? "#848E9C";
+        return { symbol: sym, name: COIN_NAMES[sym] ?? sym, balance: total, usdValue, change24h: 0, color, logo: "", locked, price: lp };
+      })
+      .sort((a, b) => {
+        if (a.balance > 0 && b.balance === 0) return -1;
+        if (a.balance === 0 && b.balance > 0) return 1;
+        return b.usdValue - a.usdValue;
+      });
+  })();
 
   const liveCexTotal = cexSource.reduce((s, a) => s + a.usdValue, 0);
 
@@ -473,6 +473,7 @@ export default function WalletScreen() {
       {/* Deposit modal */}
       <DepositModal
         visible={showDeposit}
+        coins={tradableCoins}
         step={depositStep}
         selectedCoin={depositCoin}
         selectedNetwork={depositNetwork}
@@ -640,8 +641,9 @@ const DEP_COLORS: Record<string,string> = {
   MATIC:"#8247E5",LINK:"#2A5ADA",ATOM:"#6F7390",
 };
 
-function DepositModal({ visible, step, selectedCoin, selectedNetwork, networks, address, loading, onSelectCoin, onSelectNetwork, onBack, onDone }: {
+function DepositModal({ visible, coins, step, selectedCoin, selectedNetwork, networks, address, loading, onSelectCoin, onSelectNetwork, onBack, onDone }: {
   visible: boolean;
+  coins: string[];
   step: "coin" | "network" | "address";
   selectedCoin: string;
   selectedNetwork: string;
@@ -690,7 +692,7 @@ function DepositModal({ visible, step, selectedCoin, selectedNetwork, networks, 
             <Text style={[styles.transferLabel, { color: colors.mutedForeground, paddingHorizontal: 4, marginBottom: 4 }]}>
               Choose the crypto you want to deposit
             </Text>
-            {DEPOSIT_COINS.map((sym) => (
+            {coins.map((sym) => (
               <TouchableOpacity
                 key={sym}
                 onPress={() => onSelectCoin(sym)}

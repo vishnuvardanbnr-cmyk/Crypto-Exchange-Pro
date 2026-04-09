@@ -43,7 +43,9 @@ export interface WithdrawRequest {
 interface UserWalletCtx {
   balances: UserBalance[];
   loading: boolean;
+  tradableCoins: string[];
   fetchBalances: () => Promise<void>;
+  fetchTradableCoins: () => Promise<void>;
   getDepositAddress: (coin: string, network: string) => Promise<DepositAddress | null>;
   getDepositNetworks: (coin: string) => Promise<DepositNetwork[]>;
   submitDepositRequest: (req: DepositRequest) => Promise<{ id: string }>;
@@ -51,10 +53,17 @@ interface UserWalletCtx {
   totalUsd: (priceMap: Record<string, number>) => number;
 }
 
+const DEFAULT_COINS = [
+  "BTC","ETH","BNB","SOL","USDT","USDC","XRP","ADA","DOGE","AVAX",
+  "TRX","LTC","MATIC","LINK","ATOM",
+];
+
 const Ctx = createContext<UserWalletCtx>({
   balances: [],
   loading: false,
+  tradableCoins: DEFAULT_COINS,
   fetchBalances: async () => {},
+  fetchTradableCoins: async () => {},
   getDepositAddress: async () => null,
   getDepositNetworks: async () => [],
   submitDepositRequest: async () => ({ id: "" }),
@@ -70,6 +79,15 @@ export function UserWalletProvider({ children }: { children: React.ReactNode }) 
   const { user } = useAuth();
   const [balances, setBalances] = useState<UserBalance[]>([]);
   const [loading, setLoading] = useState(false);
+  const [tradableCoins, setTradableCoins] = useState<string[]>(DEFAULT_COINS);
+
+  const fetchTradableCoins = useCallback(async () => {
+    try {
+      const res = await fetch(`${API_BASE}/api/wallet/tradable-coins`);
+      const data = await res.json();
+      if (Array.isArray(data.coins) && data.coins.length > 0) setTradableCoins(data.coins);
+    } catch {}
+  }, []);
 
   const fetchBalances = useCallback(async () => {
     if (!user?.id) { setBalances([]); return; }
@@ -85,8 +103,9 @@ export function UserWalletProvider({ children }: { children: React.ReactNode }) 
   }, [user?.id]);
 
   useEffect(() => {
+    fetchTradableCoins();
     fetchBalances();
-  }, [fetchBalances]);
+  }, [fetchTradableCoins, fetchBalances]);
 
   const getDepositAddress = useCallback(async (coin: string, network: string): Promise<DepositAddress | null> => {
     if (!user?.id) return null;
@@ -144,7 +163,7 @@ export function UserWalletProvider({ children }: { children: React.ReactNode }) 
   }, [balances]);
 
   return (
-    <Ctx.Provider value={{ balances, loading, fetchBalances, getDepositAddress, getDepositNetworks, submitDepositRequest, submitWithdrawal, totalUsd }}>
+    <Ctx.Provider value={{ balances, loading, tradableCoins, fetchBalances, fetchTradableCoins, getDepositAddress, getDepositNetworks, submitDepositRequest, submitWithdrawal, totalUsd }}>
       {children}
     </Ctx.Provider>
   );
