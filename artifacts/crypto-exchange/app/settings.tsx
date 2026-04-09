@@ -4,6 +4,7 @@ import { useRouter } from "expo-router";
 import React, { useEffect, useState } from "react";
 import {
   Alert,
+  Modal,
   Platform,
   ScrollView,
   StyleSheet,
@@ -13,6 +14,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import QRCode from "react-native-qrcode-svg";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme } from "@/context/ThemeContext";
 import { useAuth, AuthMethod } from "@/context/AuthContext";
@@ -99,6 +101,212 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   );
 }
 
+function generateTOTPSecret(): string {
+  const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
+  let s = "";
+  for (let i = 0; i < 32; i++) s += chars[Math.floor(Math.random() * chars.length)];
+  return s.match(/.{1,4}/g)!.join(" ");
+}
+
+function generateBackupCodes(): string[] {
+  const codes: string[] = [];
+  for (let i = 0; i < 8; i++) {
+    const a = Math.floor(10000000 + Math.random() * 90000000).toString();
+    codes.push(`${a.slice(0, 4)}-${a.slice(4)}`);
+  }
+  return codes;
+}
+
+function TwoFASetupModal({ visible, email, onConfirm, onCancel }: {
+  visible: boolean; email: string; onConfirm: () => void; onCancel: () => void;
+}) {
+  const { colors } = useTheme();
+  const insets = useSafeAreaInsets();
+  const [step, setStep] = useState<"setup" | "verify" | "backup">("setup");
+  const [secret] = useState(() => generateTOTPSecret());
+  const [backupCodes] = useState(() => generateBackupCodes());
+  const [code, setCode] = useState("");
+  const [error, setError] = useState("");
+  const [copiedKey, setCopiedKey] = useState(false);
+
+  const rawSecret = secret.replace(/\s/g, "");
+  const otpUri = `otpauth://totp/CryptoX:${encodeURIComponent(email)}?secret=${rawSecret}&issuer=CryptoX&digits=6&period=30`;
+
+  const handleVerify = () => {
+    if (code.length !== 6 || !/^\d{6}$/.test(code)) { setError("Enter a valid 6-digit code."); return; }
+    setError("");
+    setStep("backup");
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+  };
+
+  const handleDone = () => {
+    setStep("setup");
+    setCode("");
+    setError("");
+    onConfirm();
+  };
+
+  const handleCancel = () => {
+    setStep("setup");
+    setCode("");
+    setError("");
+    onCancel();
+  };
+
+  return (
+    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={handleCancel}>
+      <View style={{ flex: 1, backgroundColor: colors.background, paddingTop: insets.top }}>
+        <View style={[styles.pageHeader, { backgroundColor: colors.card, borderBottomColor: colors.border, paddingTop: 12 }]}>
+          <TouchableOpacity onPress={handleCancel} style={styles.backBtn}>
+            <Feather name="x" size={20} color={colors.foreground} />
+          </TouchableOpacity>
+          <Text style={[styles.pageTitle, { color: colors.foreground }]}>
+            {step === "setup" ? "Set Up 2FA" : step === "verify" ? "Verify Code" : "Backup Codes"}
+          </Text>
+          <View style={{ width: 40 }} />
+        </View>
+
+        <ScrollView contentContainerStyle={{ padding: 24, gap: 20 }} showsVerticalScrollIndicator={false}>
+          {step === "setup" && (
+            <>
+              <View style={{ alignItems: "center", gap: 8 }}>
+                <View style={[twoFAStyles.stepBadge, { backgroundColor: colors.primary + "18" }]}>
+                  <Feather name="shield" size={20} color={colors.primary} />
+                </View>
+                <Text style={[twoFAStyles.heading, { color: colors.foreground }]}>Authenticator App</Text>
+                <Text style={[twoFAStyles.sub, { color: colors.mutedForeground }]}>
+                  Scan the QR code below with Google Authenticator, Authy, or any TOTP app.
+                </Text>
+              </View>
+
+              <View style={[twoFAStyles.qrWrapper, { backgroundColor: "#fff", borderColor: colors.border }]}>
+                <QRCode value={otpUri} size={180} backgroundColor="#fff" color="#000" />
+              </View>
+
+              <View style={[twoFAStyles.keyBox, { backgroundColor: colors.card, borderColor: colors.border }]}>
+                <Text style={[twoFAStyles.keyLabel, { color: colors.mutedForeground }]}>Can't scan? Enter this key manually:</Text>
+                <TouchableOpacity onPress={() => { setCopiedKey(true); setTimeout(() => setCopiedKey(false), 2000); }} activeOpacity={0.7}>
+                  <Text style={[twoFAStyles.key, { color: colors.foreground }]}>{secret}</Text>
+                  <Text style={[twoFAStyles.copyHint, { color: copiedKey ? "#0ECB81" : colors.primary }]}>
+                    {copiedKey ? "✓ Copied" : "Tap to copy"}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+
+              <View style={[twoFAStyles.infoBox, { backgroundColor: colors.card, borderColor: colors.border }]}>
+                <Feather name="info" size={14} color={colors.primary} />
+                <Text style={[twoFAStyles.infoText, { color: colors.mutedForeground }]}>
+                  After scanning, the app will generate a 6-digit code every 30 seconds. Use that code on the next step.
+                </Text>
+              </View>
+
+              <TouchableOpacity style={[twoFAStyles.primaryBtn, { backgroundColor: colors.primary }]} onPress={() => setStep("verify")} activeOpacity={0.85}>
+                <Text style={[twoFAStyles.primaryBtnText, { color: colors.primaryForeground }]}>Continue</Text>
+              </TouchableOpacity>
+            </>
+          )}
+
+          {step === "verify" && (
+            <>
+              <View style={{ alignItems: "center", gap: 8 }}>
+                <View style={[twoFAStyles.stepBadge, { backgroundColor: colors.primary + "18" }]}>
+                  <Feather name="check-circle" size={20} color={colors.primary} />
+                </View>
+                <Text style={[twoFAStyles.heading, { color: colors.foreground }]}>Enter Verification Code</Text>
+                <Text style={[twoFAStyles.sub, { color: colors.mutedForeground }]}>
+                  Open your authenticator app and enter the 6-digit code for CryptoX.
+                </Text>
+              </View>
+
+              <View style={[twoFAStyles.codeBox, { borderColor: error ? "#F6465D" : colors.primary, backgroundColor: colors.card }]}>
+                <TextInput
+                  style={[twoFAStyles.codeInput, { color: colors.foreground, letterSpacing: 10 }]}
+                  value={code}
+                  onChangeText={(t) => { setCode(t.replace(/\D/g, "").slice(0, 6)); setError(""); }}
+                  keyboardType="number-pad"
+                  maxLength={6}
+                  placeholder="000000"
+                  placeholderTextColor={colors.mutedForeground}
+                  autoFocus
+                />
+              </View>
+              {error ? <Text style={{ color: "#F6465D", textAlign: "center", fontFamily: "Inter_400Regular", fontSize: 13 }}>{error}</Text> : null}
+
+              <View style={[twoFAStyles.infoBox, { backgroundColor: "#F0B90B18", borderColor: "#F0B90B30" }]}>
+                <Feather name="alert-triangle" size={14} color="#F0B90B" />
+                <Text style={[twoFAStyles.infoText, { color: "#F0B90B" }]}>
+                  Demo mode: enter any 6-digit code to verify.
+                </Text>
+              </View>
+
+              <TouchableOpacity style={[twoFAStyles.primaryBtn, { backgroundColor: colors.primary, opacity: code.length === 6 ? 1 : 0.5 }]} onPress={handleVerify} activeOpacity={0.85} disabled={code.length < 6}>
+                <Text style={[twoFAStyles.primaryBtnText, { color: colors.primaryForeground }]}>Verify & Enable</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity onPress={() => setStep("setup")} activeOpacity={0.7} style={{ alignItems: "center" }}>
+                <Text style={{ color: colors.primary, fontFamily: "Inter_500Medium", fontSize: 14 }}>← Back</Text>
+              </TouchableOpacity>
+            </>
+          )}
+
+          {step === "backup" && (
+            <>
+              <View style={{ alignItems: "center", gap: 8 }}>
+                <View style={[twoFAStyles.stepBadge, { backgroundColor: "#0ECB8118" }]}>
+                  <Feather name="key" size={20} color="#0ECB81" />
+                </View>
+                <Text style={[twoFAStyles.heading, { color: colors.foreground }]}>Save Backup Codes</Text>
+                <Text style={[twoFAStyles.sub, { color: colors.mutedForeground }]}>
+                  Store these codes somewhere safe. Each can be used once if you lose access to your authenticator.
+                </Text>
+              </View>
+
+              <View style={[twoFAStyles.backupGrid, { backgroundColor: colors.card, borderColor: colors.border }]}>
+                {backupCodes.map((c, i) => (
+                  <View key={i} style={twoFAStyles.backupCode}>
+                    <Text style={[twoFAStyles.backupCodeText, { color: colors.foreground }]}>{c}</Text>
+                  </View>
+                ))}
+              </View>
+
+              <View style={[twoFAStyles.infoBox, { backgroundColor: "#F6465D12", borderColor: "#F6465D30" }]}>
+                <Feather name="alert-circle" size={14} color="#F6465D" />
+                <Text style={[twoFAStyles.infoText, { color: "#F6465D" }]}>
+                  Never share these codes. Each code can only be used once and cannot be recovered.
+                </Text>
+              </View>
+
+              <TouchableOpacity style={[twoFAStyles.primaryBtn, { backgroundColor: "#0ECB81" }]} onPress={handleDone} activeOpacity={0.85}>
+                <Text style={[twoFAStyles.primaryBtnText, { color: "#fff" }]}>I've Saved My Codes — Done</Text>
+              </TouchableOpacity>
+            </>
+          )}
+        </ScrollView>
+      </View>
+    </Modal>
+  );
+}
+
+const twoFAStyles = StyleSheet.create({
+  stepBadge: { width: 52, height: 52, borderRadius: 26, alignItems: "center", justifyContent: "center", marginBottom: 4 },
+  heading: { fontSize: 20, fontFamily: "Inter_700Bold", textAlign: "center" },
+  sub: { fontSize: 14, fontFamily: "Inter_400Regular", textAlign: "center", lineHeight: 20 },
+  qrWrapper: { alignSelf: "center", padding: 16, borderRadius: 16, borderWidth: 1 },
+  keyBox: { borderRadius: 12, padding: 16, borderWidth: 1, gap: 6 },
+  keyLabel: { fontSize: 11, fontFamily: "Inter_500Medium", textTransform: "uppercase", letterSpacing: 0.5 },
+  key: { fontSize: 15, fontFamily: "Inter_500Medium", letterSpacing: 2, textAlign: "center" },
+  copyHint: { fontSize: 12, fontFamily: "Inter_500Medium", textAlign: "center", marginTop: 4 },
+  infoBox: { flexDirection: "row", alignItems: "flex-start", gap: 8, padding: 12, borderRadius: 10, borderWidth: 1 },
+  infoText: { flex: 1, fontSize: 12, fontFamily: "Inter_400Regular", lineHeight: 17 },
+  codeBox: { borderWidth: 2, borderRadius: 14, paddingHorizontal: 20, paddingVertical: 8, alignItems: "center" },
+  codeInput: { fontSize: 32, fontFamily: "Inter_700Bold", textAlign: "center", width: "100%", paddingVertical: 8 },
+  primaryBtn: { borderRadius: 14, paddingVertical: 15, alignItems: "center" },
+  primaryBtnText: { fontSize: 16, fontFamily: "Inter_700Bold" },
+  backupGrid: { borderRadius: 14, borderWidth: 1, padding: 16, flexDirection: "row", flexWrap: "wrap", gap: 10 },
+  backupCode: { width: "45%", paddingVertical: 8, paddingHorizontal: 10, borderRadius: 8, backgroundColor: "#00000010", alignItems: "center" },
+  backupCodeText: { fontSize: 14, fontFamily: "Inter_500Medium", letterSpacing: 1 },
+});
+
 function PickerScreen({ title, options, selected, onSelect, onBack }: { title: string; options: { label: string; value: string }[]; selected: string; onSelect: (v: string) => void; onBack: () => void }) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
@@ -135,6 +343,7 @@ export default function SettingsScreen() {
   const { isConnected: krakenConnected, credentials: krakenCreds, saveCredentials: saveKraken, clearCredentials: clearKraken, testConnection: testKraken } = useKraken();
   const { activeExchange, setActiveExchange } = useActiveExchange();
 
+  const [show2FASetup, setShow2FASetup] = useState(false);
   const [expandedExchange, setExpandedExchange] = useState<ExchangeId | null>(null);
   const [apiKey, setApiKey] = useState("");
   const [apiSecret, setApiSecret] = useState("");
@@ -278,7 +487,16 @@ export default function SettingsScreen() {
                 </View>
               }
             />
-            <SwitchRow icon="shield" iconColor="#628EEA" label="Two-Factor Authentication" value={user.twoFactorEnabled} onChange={(v) => { updateUser({ twoFactorEnabled: v }); if (v) Alert.alert("2FA Enabled", "Two-factor authentication is now active."); }} />
+            <SwitchRow icon="shield" iconColor="#628EEA" label="Two-Factor Authentication" value={user.twoFactorEnabled} onChange={(v) => {
+              if (v) {
+                setShow2FASetup(true);
+              } else {
+                Alert.alert("Disable 2FA", "Are you sure you want to disable two-factor authentication? This will make your account less secure.", [
+                  { text: "Cancel", style: "cancel" },
+                  { text: "Disable", style: "destructive", onPress: () => { updateUser({ twoFactorEnabled: false }); Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning); } },
+                ]);
+              }
+            }} />
             <Row icon="lock" iconColor="#9945FF" label="Change Password" onPress={() => Alert.alert("Reset Password", "A reset link will be sent to your email.\n\n(Demo mode)")} />
             <Row icon="clock" iconColor="#848E9C" label="Login History" value={new Date(user.lastLogin).toLocaleDateString()} onPress={() => Alert.alert("Last Login", new Date(user.lastLogin).toLocaleString())} />
           </Section>
@@ -458,6 +676,13 @@ export default function SettingsScreen() {
           </TouchableOpacity>
         </View>
       </ScrollView>
+
+      <TwoFASetupModal
+        visible={show2FASetup}
+        email={user.email || user.phone || user.id}
+        onConfirm={() => { setShow2FASetup(false); updateUser({ twoFactorEnabled: true }); Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success); }}
+        onCancel={() => { setShow2FASetup(false); }}
+      />
     </View>
   );
 }
