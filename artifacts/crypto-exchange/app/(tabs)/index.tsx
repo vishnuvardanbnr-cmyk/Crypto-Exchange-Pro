@@ -156,6 +156,27 @@ export default function MarketsScreen() {
         </View>
       </View>
 
+      {/* Filter chips — outside FlatList so horizontal scroll works on web */}
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
+        {FILTERS.map((f) => (
+          <TouchableOpacity
+            key={f}
+            onPress={() => setFilter(f)}
+            style={[styles.filterChip, { backgroundColor: filter === f ? colors.primary : colors.secondary }]}
+          >
+            <Text style={[styles.filterText, { color: filter === f ? colors.primaryForeground : colors.mutedForeground }]}>{f}</Text>
+          </TouchableOpacity>
+        ))}
+      </ScrollView>
+
+      {/* Column header */}
+      <View style={[styles.listHeader, { borderBottomColor: colors.border }]}>
+        <Text style={[styles.listHeaderText, { color: colors.mutedForeground, flex: 2.5 }]}>Name</Text>
+        <Text style={[styles.listHeaderText, { color: colors.mutedForeground, flex: 1.5, textAlign: "right" }]}>Price</Text>
+        <Text style={[styles.listHeaderText, { color: colors.mutedForeground, flex: 1, textAlign: "right" }]}>24h %</Text>
+        <Text style={[styles.listHeaderText, { color: colors.mutedForeground, flex: 1.2, textAlign: "right" }]}>Vol</Text>
+      </View>
+
       <FlatList
         ref={listRef}
         data={paginated}
@@ -221,25 +242,6 @@ export default function MarketsScreen() {
                 </ScrollView>
               </View>
             )}
-
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.filterRow}>
-              {FILTERS.map((f) => (
-                <TouchableOpacity
-                  key={f}
-                  onPress={() => setFilter(f)}
-                  style={[styles.filterChip, { backgroundColor: filter === f ? colors.primary : colors.secondary }]}
-                >
-                  <Text style={[styles.filterText, { color: filter === f ? colors.primaryForeground : colors.mutedForeground }]}>{f}</Text>
-                </TouchableOpacity>
-              ))}
-            </ScrollView>
-
-            <View style={[styles.listHeader, { borderBottomColor: colors.border }]}>
-              <Text style={[styles.listHeaderText, { color: colors.mutedForeground, flex: 2.5 }]}>Name</Text>
-              <Text style={[styles.listHeaderText, { color: colors.mutedForeground, flex: 1.5, textAlign: "right" }]}>Price</Text>
-              <Text style={[styles.listHeaderText, { color: colors.mutedForeground, flex: 1, textAlign: "right" }]}>24h %</Text>
-              <Text style={[styles.listHeaderText, { color: colors.mutedForeground, flex: 1.2, textAlign: "right" }]}>Vol</Text>
-            </View>
           </>
         )}
         renderItem={({ item, index }) => (
