@@ -204,7 +204,7 @@ export default function MarketsScreen() {
                     onPress={() => router.push({ pathname: "/(tabs)/trade", params: { symbol: coin.symbol } })}
                     activeOpacity={0.8}
                   >
-                    <CoinLogo logo={coin.logo} color={coin.color} size={36} />
+                    <CoinLogo logo={coin.logo} symbol={coin.symbol} color={coin.color} size={36} />
                     <Text style={[styles.trendSymbol, { color: colors.foreground }]}>{coin.symbol}</Text>
                     <Text style={[styles.trendPrice, { color: colors.mutedForeground }]}>${formatPrice(coin.price)}</Text>
                     <View style={[styles.trendChangeBadge, { backgroundColor: isPos ? "#00C08720" : "#FF4B4B20" }]}>
@@ -280,7 +280,7 @@ function MarketRow({ coin, rank, onPress }: { coin: MarketCoin & { price: number
       {/* Name column — fixed width */}
       <View style={[styles.rowLeft, { width: COL.name }]}>
         <Text style={[styles.rowRank, { color: colors.mutedForeground }]}>{rank}</Text>
-        <CoinLogo logo={coin.logo} color={coin.color} size={36} />
+        <CoinLogo logo={coin.logo} symbol={coin.symbol} color={coin.color} size={36} />
         <View style={{ flex: 1 }}>
           <Text style={[styles.rowSymbol, { color: colors.foreground }]}>{coin.symbol}</Text>
           <Text style={[styles.rowName, { color: colors.mutedForeground }]} numberOfLines={1}>{coin.name}</Text>

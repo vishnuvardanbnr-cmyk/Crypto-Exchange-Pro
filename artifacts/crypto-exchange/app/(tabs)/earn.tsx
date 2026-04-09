@@ -157,7 +157,7 @@ export default function EarnScreen() {
               activeOpacity={0.8}
             >
               <View style={styles.productTop}>
-                <CoinLogo logo={coin?.logo ?? product.symbol[0]} color={coin?.color ?? "#888"} size={44} />
+                <CoinLogo logo={coin?.logo ?? product.symbol[0]} symbol={product.symbol} color={coin?.color ?? "#888"} size={44} />
                 <View style={{ flex: 1 }}>
                   <View style={styles.productNameRow}>
                     <Text style={[styles.productName, { color: colors.foreground }]}>{product.name}</Text>
@@ -446,7 +446,7 @@ function AdminPanelModal({
                 const coin = MARKET_DATA.find((c) => c.symbol === product.symbol);
                 return (
                   <View key={product.id} style={[styles.adminProductRow, { backgroundColor: colors.card, borderColor: product.active ? colors.border : colors.destructive + "40" }]}>
-                    <CoinLogo logo={coin?.logo ?? product.symbol[0]} color={coin?.color ?? "#888"} size={36} />
+                    <CoinLogo logo={coin?.logo ?? product.symbol[0]} symbol={product.symbol} color={coin?.color ?? "#888"} size={36} />
                     <View style={{ flex: 1, gap: 2 }}>
                       <Text style={[styles.adminProductName, { color: product.active ? colors.foreground : colors.mutedForeground }]}>{product.name}</Text>
                       <View style={{ flexDirection: "row", gap: 6 }}>

@@ -437,7 +437,7 @@ export default function WalletScreen() {
                       index < balances.length - 1 && styles.assetBorder,
                     ]}
                   >
-                    <CoinLogo logo={coin.logo} color={coin.color} size={44} />
+                    <CoinLogo logo={coin.logo} symbol={coin.symbol} color={coin.color} size={44} />
                     <View style={{ flex: 1, gap: 3 }}>
                       <View style={styles.assetTopRow}>
                         <View>
@@ -593,7 +593,7 @@ function TransferModal({ visible, onClose, onTransfer, cexBalances, selected, on
                 </TouchableOpacity>
               </View>
               <View style={styles.amountRow}>
-                <CoinLogo logo={selectedBal.logo} color={selectedBal.color} size={36} />
+                <CoinLogo logo={selectedBal.logo} symbol={selectedBal.symbol} color={selectedBal.color} size={36} />
                 <View style={{ flex: 1, gap: 2 }}>
                   <TextInput
                     style={[styles.amountInput, { color: colors.foreground }]}

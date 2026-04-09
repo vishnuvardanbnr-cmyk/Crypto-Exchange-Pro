@@ -327,7 +327,7 @@ export default function TradeScreen() {
                   }}
                 >
                   <View style={styles.modalPairLeft}>
-                    <CoinLogo logo={coin?.logo} color={coin?.color ?? "#888"} size={36} />
+                    <CoinLogo logo={coin?.logo} symbol={sym} color={coin?.color ?? "#888"} size={36} />
                     <View>
                       <Text style={[styles.modalPairSymbol, { color: colors.foreground }]}>{sym}/USDT</Text>
                       <Text style={[styles.modalPairName, { color: colors.mutedForeground }]}>{coin?.name ?? sym}</Text>
@@ -349,7 +349,7 @@ export default function TradeScreen() {
       <View style={{ paddingTop: topPad }} />
       <View style={[styles.priceHeader, { borderBottomColor: colors.border }]}>
         <TouchableOpacity style={styles.priceHeaderLeft} onPress={() => setShowPairModal(true)} activeOpacity={0.7}>
-          <CoinLogo logo={staticCoin.logo} color={staticCoin.color} size={32} />
+          <CoinLogo logo={staticCoin.logo} symbol={staticCoin.symbol} color={staticCoin.color} size={32} />
           <View>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
               <Text style={[styles.pricePair, { color: colors.foreground }]}>{selectedBase}/USDT</Text>

@@ -190,7 +190,7 @@ export default function SwapScreen() {
               onPress={() => setShowFromPicker(true)}
               activeOpacity={0.75}
             >
-              {fromCoin && <CoinLogo logo={fromCoin.logo} color={fromCoin.color} size={28} />}
+              {fromCoin && <CoinLogo logo={fromCoin.logo} symbol={fromCoin.symbol} color={fromCoin.color} size={28} />}
               <Text style={[styles.tokenSymbol, { color: colors.foreground }]}>{fromSymbol}</Text>
               <Feather name="chevron-down" size={14} color={colors.mutedForeground} />
             </TouchableOpacity>
@@ -279,7 +279,7 @@ export default function SwapScreen() {
               onPress={() => setShowToPicker(true)}
               activeOpacity={0.75}
             >
-              {toCoin && <CoinLogo logo={toCoin.logo} color={toCoin.color} size={28} />}
+              {toCoin && <CoinLogo logo={toCoin.logo} symbol={toCoin.symbol} color={toCoin.color} size={28} />}
               <Text style={[styles.tokenSymbol, { color: colors.foreground }]}>{toSymbol}</Text>
               <Feather name="chevron-down" size={14} color={colors.mutedForeground} />
             </TouchableOpacity>
@@ -515,7 +515,7 @@ function CoinPickerModal({ visible, onClose, onSelect, exclude, title }: { visib
                 onPress={() => { onSelect(sym); setSearch(""); Haptics.selectionAsync(); }}
                 activeOpacity={0.7}
               >
-                {coin ? <CoinLogo logo={coin.logo} color={coin.color} size={42} /> : <View style={{ width: 42 }} />}
+                {coin ? <CoinLogo logo={coin.logo} symbol={coin.symbol} color={coin.color} size={42} /> : <View style={{ width: 42 }} />}
                 <View style={{ flex: 1, gap: 2 }}>
                   <Text style={[styles.pickerItemSymbol, { color: colors.foreground }]}>{sym}</Text>
                   <Text style={[styles.pickerItemName, { color: colors.mutedForeground }]}>{coin?.name ?? sym}</Text>
