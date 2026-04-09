@@ -16,7 +16,9 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme } from "@/context/ThemeContext";
 
-const API_BASE = process.env.EXPO_PUBLIC_API_BASE ?? "http://localhost:8080";
+const API_BASE = process.env.EXPO_PUBLIC_API_BASE
+  ? process.env.EXPO_PUBLIC_API_BASE
+  : `https://${process.env["EXPO_PUBLIC_DOMAIN"] ?? "localhost:8080"}`;
 const ADMIN_KEY = "cryptox-admin-2024";
 
 function adminFetch(path: string, opts?: RequestInit) {

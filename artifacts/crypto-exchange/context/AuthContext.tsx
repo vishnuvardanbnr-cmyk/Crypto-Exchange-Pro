@@ -61,7 +61,9 @@ export interface LoginData {
 
 const STORAGE_KEY = "cryptox_user_v1";
 const USERS_DB_KEY = "cryptox_users_db_v1";
-const API_BASE = process.env["EXPO_PUBLIC_API_BASE"] ?? "http://localhost:8080";
+const API_BASE = process.env.EXPO_PUBLIC_API_BASE
+  ? process.env.EXPO_PUBLIC_API_BASE
+  : `https://${process.env["EXPO_PUBLIC_DOMAIN"] ?? "localhost:8080"}`;
 
 async function fetchIsAdmin(userId: string): Promise<boolean> {
   try {

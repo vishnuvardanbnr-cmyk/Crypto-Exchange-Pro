@@ -20,7 +20,9 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme } from "@/context/ThemeContext";
 import { useAuth } from "@/context/AuthContext";
 
-const API_BASE = process.env.EXPO_PUBLIC_API_BASE ?? "http://localhost:8080";
+const API_BASE = process.env.EXPO_PUBLIC_API_BASE
+  ? process.env.EXPO_PUBLIC_API_BASE
+  : `https://${process.env["EXPO_PUBLIC_DOMAIN"] ?? "localhost:8080"}`;
 
 const P2P_ALL_COINS = ["USDT"];
 const P2P_PAYMENT_METHODS = [

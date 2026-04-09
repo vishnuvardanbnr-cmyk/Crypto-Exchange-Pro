@@ -1,7 +1,9 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { useAuth } from "./AuthContext";
 
-const API_BASE = process.env.EXPO_PUBLIC_API_BASE ?? "http://localhost:8080";
+const API_BASE = process.env.EXPO_PUBLIC_API_BASE
+  ? process.env.EXPO_PUBLIC_API_BASE
+  : `https://${process.env["EXPO_PUBLIC_DOMAIN"] ?? "localhost:8080"}`;
 
 export interface UserBalance {
   coin: string;

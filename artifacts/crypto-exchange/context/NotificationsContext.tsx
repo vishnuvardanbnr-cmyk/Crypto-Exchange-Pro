@@ -26,7 +26,9 @@ interface NotificationsContextValue {
   refresh: () => void;
 }
 
-const API_BASE = process.env.EXPO_PUBLIC_API_BASE ?? "http://localhost:8080";
+const API_BASE = process.env.EXPO_PUBLIC_API_BASE
+  ? process.env.EXPO_PUBLIC_API_BASE
+  : `https://${process.env["EXPO_PUBLIC_DOMAIN"] ?? "localhost:8080"}`;
 const LOCAL_DISMISSED_KEY = "cryptox_notif_dismissed_v1";
 const LOCAL_READ_KEY = "cryptox_notif_read_v1";
 const POLL_INTERVAL_MS = 60_000;
