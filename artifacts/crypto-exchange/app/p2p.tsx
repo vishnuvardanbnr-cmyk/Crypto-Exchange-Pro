@@ -153,91 +153,124 @@ function BrowseView({ userId, colors, onOrderOpen }: { userId: string; colors: a
 
   useEffect(() => { setLoading(true); fetchAds(); }, [fetchAds]);
 
+  const btnColor = side === "buy" ? "#0ECB81" : "#F6465D";
+
   return (
-    <View style={{ flex: 1 }}>
-      {/* Buy/Sell toggle */}
-      <View style={{ flexDirection: "row", backgroundColor: colors.card, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border }}>
-        {(["buy","sell"] as const).map(s => (
-          <TouchableOpacity key={s} onPress={() => setSide(s)}
-            style={{ flex: 1, paddingVertical: 14, alignItems: "center", borderBottomWidth: 2, borderBottomColor: side === s ? (s === "buy" ? "#0ECB81" : "#F6465D") : "transparent" }}>
-            <Text style={{ fontSize: 15, fontFamily: "Inter_700Bold", color: side === s ? (s === "buy" ? "#0ECB81" : "#F6465D") : colors.mutedForeground }}>
-              {s === "buy" ? "Buy" : "Sell"}
+    <View style={{ flex: 1, backgroundColor: colors.background }}>
+
+      {/* ── Buy / Sell tabs ── */}
+      <View style={{ flexDirection: "row", backgroundColor: colors.card }}>
+        {(["buy","sell"] as const).map(t => (
+          <TouchableOpacity key={t} onPress={() => setSide(t)} activeOpacity={0.8}
+            style={{ flex: 1, paddingVertical: 13, alignItems: "center",
+              borderBottomWidth: 2.5,
+              borderBottomColor: side === t ? (t === "buy" ? "#0ECB81" : "#F6465D") : "transparent" }}>
+            <Text style={{ fontSize: 15, fontFamily: "Inter_700Bold",
+              color: side === t ? (t === "buy" ? "#0ECB81" : "#F6465D") : colors.mutedForeground }}>
+              {t === "buy" ? "Buy" : "Sell"}
             </Text>
           </TouchableOpacity>
         ))}
       </View>
 
-      {/* Coin chips */}
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ backgroundColor: colors.card }}
-        contentContainerStyle={{ paddingHorizontal: 12, paddingVertical: 10, gap: 8 }}>
-        {P2P_COINS.map(c => (
-          <TouchableOpacity key={c} onPress={() => setCoin(c)}
-            style={{ paddingHorizontal: 14, paddingVertical: 6, borderRadius: 20,
-              backgroundColor: coin === c ? (COIN_COLORS[c] ?? colors.primary) + "22" : colors.secondary,
-              borderWidth: 1, borderColor: coin === c ? (COIN_COLORS[c] ?? colors.primary) : colors.border }}>
-            <Text style={{ fontSize: 13, fontFamily: "Inter_700Bold",
-              color: coin === c ? (COIN_COLORS[c] ?? colors.primary) : colors.mutedForeground }}>{c}</Text>
-          </TouchableOpacity>
-        ))}
-      </ScrollView>
+      {/* ── Coin selector + payment filter (fixed-height container) ── */}
+      <View style={{ backgroundColor: colors.card, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border }}>
+        {/* Coin pills — FIXED HEIGHT to prevent stretching */}
+        <View style={{ height: 46, justifyContent: "center" }}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false}
+            contentContainerStyle={{ paddingHorizontal: 14, gap: 8, alignItems: "center" }}>
+            {P2P_COINS.map(c => {
+              const cc = COIN_COLORS[c] ?? "#848E9C";
+              const active = coin === c;
+              return (
+                <TouchableOpacity key={c} onPress={() => setCoin(c)} activeOpacity={0.75}
+                  style={{ flexDirection: "row", alignItems: "center", gap: 6,
+                    paddingHorizontal: 12, paddingVertical: 5, borderRadius: 20,
+                    backgroundColor: active ? cc + "20" : "transparent",
+                    borderWidth: 1, borderColor: active ? cc : colors.border }}>
+                  <View style={{ width: 14, height: 14, borderRadius: 7, backgroundColor: cc, alignItems: "center", justifyContent: "center" }}>
+                    <Text style={{ fontSize: 7, fontFamily: "Inter_700Bold", color: "#fff" }}>{c.slice(0,1)}</Text>
+                  </View>
+                  <Text style={{ fontSize: 13, fontFamily: active ? "Inter_700Bold" : "Inter_400Regular",
+                    color: active ? cc : colors.mutedForeground }}>{c}</Text>
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
+        </View>
 
-      {/* Payment filter */}
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ maxHeight: 44, backgroundColor: colors.background }}
-        contentContainerStyle={{ paddingHorizontal: 12, paddingVertical: 8, gap: 8, alignItems: "center" }}>
-        {["All", ...P2P_PAYMENT_METHODS].map(p => (
-          <TouchableOpacity key={p} onPress={() => setPayFilter(p)}
-            style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 8,
-              backgroundColor: payFilter === p ? colors.primary + "22" : "transparent",
-              borderWidth: payFilter === p ? 1 : 0, borderColor: colors.primary }}>
-            <Text style={{ fontSize: 11, fontFamily: payFilter === p ? "Inter_700Bold" : "Inter_400Regular",
-              color: payFilter === p ? colors.primary : colors.mutedForeground }}>{p}</Text>
-          </TouchableOpacity>
-        ))}
-      </ScrollView>
+        {/* Payment filter pills — FIXED HEIGHT */}
+        <View style={{ height: 38, justifyContent: "center", borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border + "60" }}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false}
+            contentContainerStyle={{ paddingHorizontal: 14, gap: 6, alignItems: "center" }}>
+            {["All", ...P2P_PAYMENT_METHODS].map(p => (
+              <TouchableOpacity key={p} onPress={() => setPayFilter(p)} activeOpacity={0.75}
+                style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 6,
+                  backgroundColor: payFilter === p ? colors.primary + "18" : "transparent",
+                  borderWidth: payFilter === p ? 1 : 0, borderColor: colors.primary }}>
+                <Text style={{ fontSize: 11, fontFamily: payFilter === p ? "Inter_700Bold" : "Inter_400Regular",
+                  color: payFilter === p ? colors.primary : colors.mutedForeground, letterSpacing: 0.1 }}>{p}</Text>
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
+        </View>
+      </View>
 
-      {/* Ads list */}
-      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ padding: 12, gap: 10 }}
+      {/* ── Column headers ── */}
+      <View style={{ flexDirection: "row", paddingHorizontal: 16, paddingVertical: 8,
+        borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border,
+        backgroundColor: colors.background }}>
+        <Text style={{ flex: 1, fontSize: 11, fontFamily: "Inter_600SemiBold", color: colors.mutedForeground, letterSpacing: 0.4 }}>ADVERTISER</Text>
+        <Text style={{ fontSize: 11, fontFamily: "Inter_600SemiBold", color: colors.mutedForeground, letterSpacing: 0.4 }}>PRICE / LIMITS</Text>
+      </View>
+
+      {/* ── Ads list ── */}
+      <ScrollView style={{ flex: 1 }}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => { setRefreshing(true); fetchAds(); }} tintColor={colors.primary} />}>
         {loading ? (
-          <View style={{ alignItems: "center", paddingVertical: 60 }}>
+          <View style={{ alignItems: "center", paddingVertical: 70, gap: 14 }}>
             <ActivityIndicator size="large" color={colors.primary} />
-            <Text style={{ marginTop: 10, fontSize: 13, fontFamily: "Inter_400Regular", color: colors.mutedForeground }}>Loading ads…</Text>
+            <Text style={{ fontSize: 13, fontFamily: "Inter_400Regular", color: colors.mutedForeground }}>Fetching offers…</Text>
           </View>
         ) : ads.length === 0 ? (
-          <View style={{ alignItems: "center", paddingVertical: 60, gap: 12 }}>
-            <Feather name="inbox" size={44} color={colors.border} />
-            <Text style={{ fontSize: 15, fontFamily: "Inter_600SemiBold", color: colors.foreground }}>No ads found</Text>
-            <Text style={{ fontSize: 13, fontFamily: "Inter_400Regular", color: colors.mutedForeground, textAlign: "center", paddingHorizontal: 30 }}>
-              No one is {side === "buy" ? "selling" : "buying"} {coin} right now. Create an ad to start trading.
+          <View style={{ alignItems: "center", paddingVertical: 70, gap: 14 }}>
+            <View style={{ width: 72, height: 72, borderRadius: 36, backgroundColor: colors.card, alignItems: "center", justifyContent: "center" }}>
+              <Feather name="inbox" size={32} color={colors.border} />
+            </View>
+            <Text style={{ fontSize: 16, fontFamily: "Inter_700Bold", color: colors.foreground }}>No offers right now</Text>
+            <Text style={{ fontSize: 13, fontFamily: "Inter_400Regular", color: colors.mutedForeground, textAlign: "center", paddingHorizontal: 40, lineHeight: 20 }}>
+              No one is {side === "buy" ? "selling" : "buying"} {coin} at the moment.{userId ? " Be the first to post an ad." : ""}
             </Text>
-            {userId ? (
-              <TouchableOpacity onPress={() => setShowCreateAd(true)}
-                style={{ backgroundColor: colors.primary, paddingHorizontal: 20, paddingVertical: 10, borderRadius: 10 }}>
-                <Text style={{ fontSize: 14, fontFamily: "Inter_700Bold", color: colors.primaryForeground }}>+ Create Ad</Text>
+            {userId && (
+              <TouchableOpacity onPress={() => setShowCreateAd(true)} activeOpacity={0.85}
+                style={{ marginTop: 4, backgroundColor: "#F0B90B", paddingHorizontal: 24, paddingVertical: 11, borderRadius: 12, flexDirection: "row", gap: 8, alignItems: "center" }}>
+                <Feather name="plus" size={16} color="#000" />
+                <Text style={{ fontSize: 14, fontFamily: "Inter_700Bold", color: "#000" }}>Post an Ad</Text>
               </TouchableOpacity>
-            ) : null}
+            )}
           </View>
-        ) : ads.map(ad => (
-          <AdCard key={ad.id} ad={ad} side={side} colors={colors} userId={userId}
-            onPress={() => setPlaceAd(ad)} />
-        ))}
+        ) : (
+          ads.map((ad, i) => (
+            <AdCard key={ad.id} ad={ad} side={side} colors={colors} userId={userId}
+              isLast={i === ads.length - 1} onPress={() => setPlaceAd(ad)} />
+          ))
+        )}
       </ScrollView>
 
-      {/* FAB - Create Ad */}
+      {/* ── FAB ── */}
       {userId ? (
-        <TouchableOpacity onPress={() => setShowCreateAd(true)}
-          style={{ position: "absolute", bottom: 24, right: 20, backgroundColor: "#F0B90B",
-            paddingHorizontal: 18, paddingVertical: 12, borderRadius: 26,
-            flexDirection: "row", gap: 8, alignItems: "center",
-            shadowColor: "#F0B90B", shadowOpacity: 0.4, shadowRadius: 12, shadowOffset: { width: 0, height: 4 }, elevation: 6 }}>
+        <TouchableOpacity onPress={() => setShowCreateAd(true)} activeOpacity={0.9}
+          style={{ position: "absolute", bottom: 24, right: 18,
+            backgroundColor: "#F0B90B", paddingHorizontal: 20, paddingVertical: 13,
+            borderRadius: 28, flexDirection: "row", gap: 8, alignItems: "center",
+            shadowColor: "#000", shadowOpacity: 0.25, shadowRadius: 10, shadowOffset: { width: 0, height: 4 }, elevation: 8 }}>
           <Feather name="plus" size={18} color="#000" />
           <Text style={{ fontSize: 14, fontFamily: "Inter_700Bold", color: "#000" }}>Post Ad</Text>
         </TouchableOpacity>
       ) : null}
 
       {placeAd && (
-        <PlaceOrderModal
-          ad={placeAd} side={side} userId={userId} colors={colors}
+        <PlaceOrderModal ad={placeAd} side={side} userId={userId} colors={colors}
           onClose={() => setPlaceAd(null)}
           onSuccess={(orderId) => {
             setPlaceAd(null);
@@ -247,8 +280,7 @@ function BrowseView({ userId, colors, onOrderOpen }: { userId: string; colors: a
         />
       )}
       {showCreateAd && (
-        <CreateAdModal
-          userId={userId} colors={colors}
+        <CreateAdModal userId={userId} colors={colors}
           onClose={() => setShowCreateAd(false)}
           onSuccess={() => { setShowCreateAd(false); fetchAds(); }}
         />
@@ -257,69 +289,94 @@ function BrowseView({ userId, colors, onOrderOpen }: { userId: string; colors: a
   );
 }
 
-function AdCard({ ad, side, colors, userId, onPress }: { ad: P2PAd; side: "buy"|"sell"; colors: any; userId: string; onPress: () => void }) {
+// ─── AdCard (Binance-style) ────────────────────────────────────────────────────
+function AdCard({ ad, side, colors, userId, isLast, onPress }:
+  { ad: P2PAd; side: "buy"|"sell"; colors: any; userId: string; isLast: boolean; onPress: () => void }) {
   const coinColor = COIN_COLORS[ad.coin] ?? "#848E9C";
   const isOwn = ad.user_id === userId;
   const btnColor = side === "buy" ? "#0ECB81" : "#F6465D";
+  const initials = ad.merchant.replace("Trader_","").slice(0, 2);
 
   return (
-    <View style={[s.adCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
-      {/* Merchant row */}
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 12 }}>
-        <View style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: coinColor + "22", alignItems: "center", justifyContent: "center" }}>
-          <Text style={{ fontSize: 11, fontFamily: "Inter_700Bold", color: coinColor }}>{ad.merchant.slice(-2)}</Text>
-        </View>
-        <View style={{ flex: 1 }}>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-            <Text style={{ fontSize: 13, fontFamily: "Inter_700Bold", color: colors.foreground }}>{ad.merchant}</Text>
-            {isOwn && <View style={{ backgroundColor: "#F0B90B22", borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2 }}>
-              <Text style={{ fontSize: 9, fontFamily: "Inter_700Bold", color: "#F0B90B" }}>YOU</Text>
-            </View>}
-          </View>
-          <Text style={{ fontSize: 11, fontFamily: "Inter_400Regular", color: colors.mutedForeground }}>
-            {ad.orders} orders · {ad.completion} completion
-          </Text>
-        </View>
-        <View style={{ alignItems: "flex-end" }}>
-          <Text style={{ fontSize: 20, fontFamily: "Inter_700Bold", color: btnColor }}>
-            ${ad.price.toLocaleString(undefined, { maximumFractionDigits: 2 })}
-          </Text>
-          <Text style={{ fontSize: 10, fontFamily: "Inter_400Regular", color: colors.mutedForeground }}>per {ad.coin}</Text>
-        </View>
-      </View>
+    <View style={{ backgroundColor: colors.card, paddingHorizontal: 16, paddingVertical: 14,
+      borderBottomWidth: isLast ? 0 : StyleSheet.hairlineWidth, borderBottomColor: colors.border }}>
 
-      {/* Info row */}
-      <View style={{ flexDirection: "row", gap: 20, marginBottom: 10 }}>
-        <View>
-          <Text style={{ fontSize: 10, fontFamily: "Inter_400Regular", color: colors.mutedForeground }}>Available</Text>
-          <Text style={{ fontSize: 13, fontFamily: "Inter_600SemiBold", color: colors.foreground }}>{ad.available_amount.toFixed(4)} {ad.coin}</Text>
-        </View>
-        <View>
-          <Text style={{ fontSize: 10, fontFamily: "Inter_400Regular", color: colors.mutedForeground }}>Limit</Text>
-          <Text style={{ fontSize: 13, fontFamily: "Inter_600SemiBold", color: colors.foreground }}>
-            ${ad.min_amount.toLocaleString()} - ${ad.max_amount.toLocaleString()}
-          </Text>
-        </View>
-      </View>
-
-      {/* Payment methods + button */}
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-        {ad.payment_methods.slice(0, 3).map(pm => (
-          <View key={pm} style={{ backgroundColor: "#0ECB8114", borderRadius: 6, paddingHorizontal: 8, paddingVertical: 3 }}>
-            <Text style={{ fontSize: 10, fontFamily: "Inter_600SemiBold", color: "#0ECB81" }}>{pm}</Text>
+      {/* ── Top row: avatar + name + stats | price + button ── */}
+      <View style={{ flexDirection: "row", alignItems: "flex-start" }}>
+        {/* Left: avatar + info */}
+        <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 10, flex: 1 }}>
+          <View style={{ width: 34, height: 34, borderRadius: 17,
+            backgroundColor: coinColor + "25", alignItems: "center", justifyContent: "center",
+            borderWidth: 1, borderColor: coinColor + "40" }}>
+            <Text style={{ fontSize: 12, fontFamily: "Inter_700Bold", color: coinColor }}>{initials}</Text>
           </View>
-        ))}
-        {ad.payment_methods.length > 3 && (
-          <Text style={{ fontSize: 10, fontFamily: "Inter_400Regular", color: colors.mutedForeground }}>+{ad.payment_methods.length - 3}</Text>
-        )}
-        <View style={{ flex: 1, alignItems: "flex-end" }}>
-          <TouchableOpacity onPress={onPress} disabled={isOwn}
-            style={{ backgroundColor: isOwn ? colors.border : btnColor, paddingHorizontal: 20, paddingVertical: 8, borderRadius: 8 }}
-            activeOpacity={0.85}>
-            <Text style={{ fontSize: 13, fontFamily: "Inter_700Bold", color: isOwn ? colors.mutedForeground : "#fff" }}>
-              {isOwn ? "Your Ad" : side === "buy" ? `Buy ${ad.coin}` : `Sell ${ad.coin}`}
+          <View style={{ flex: 1, paddingTop: 1 }}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
+              <Text style={{ fontSize: 13, fontFamily: "Inter_600SemiBold", color: colors.foreground }}>{ad.merchant}</Text>
+              <Feather name="check-circle" size={11} color={colors.primary} />
+              {isOwn && (
+                <View style={{ backgroundColor: "#F0B90B20", borderRadius: 4, paddingHorizontal: 5, paddingVertical: 1 }}>
+                  <Text style={{ fontSize: 9, fontFamily: "Inter_700Bold", color: "#F0B90B" }}>YOU</Text>
+                </View>
+              )}
+            </View>
+            <Text style={{ fontSize: 11, fontFamily: "Inter_400Regular", color: colors.mutedForeground, marginTop: 1 }}>
+              {ad.orders} orders · {ad.completion}
+            </Text>
+          </View>
+        </View>
+
+        {/* Right: price + button */}
+        <View style={{ alignItems: "flex-end", gap: 8 }}>
+          <View style={{ alignItems: "flex-end" }}>
+            <View style={{ flexDirection: "row", alignItems: "baseline", gap: 3 }}>
+              <Text style={{ fontSize: 20, fontFamily: "Inter_700Bold", color: btnColor, letterSpacing: -0.3 }}>
+                {ad.price.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 5 })}
+              </Text>
+              <Text style={{ fontSize: 11, fontFamily: "Inter_400Regular", color: colors.mutedForeground }}>USD</Text>
+            </View>
+            <Text style={{ fontSize: 10, fontFamily: "Inter_400Regular", color: colors.mutedForeground }}>per {ad.coin}</Text>
+          </View>
+          <TouchableOpacity onPress={onPress} disabled={isOwn} activeOpacity={0.85}
+            style={{ backgroundColor: isOwn ? colors.secondary : btnColor,
+              paddingHorizontal: 16, paddingVertical: 8, borderRadius: 8,
+              borderWidth: isOwn ? StyleSheet.hairlineWidth : 0, borderColor: colors.border }}>
+            <Text style={{ fontSize: 13, fontFamily: "Inter_700Bold",
+              color: isOwn ? colors.mutedForeground : "#fff" }}>
+              {isOwn ? "Your ad" : side === "buy" ? `Buy ${ad.coin}` : `Sell ${ad.coin}`}
             </Text>
           </TouchableOpacity>
+        </View>
+      </View>
+
+      {/* ── Bottom: limits + payment methods ── */}
+      <View style={{ marginTop: 10, marginLeft: 44, gap: 7 }}>
+        <View style={{ flexDirection: "row", gap: 24 }}>
+          <View>
+            <Text style={{ fontSize: 10, fontFamily: "Inter_400Regular", color: colors.mutedForeground }}>Available</Text>
+            <Text style={{ fontSize: 13, fontFamily: "Inter_600SemiBold", color: colors.foreground }}>
+              {ad.available_amount.toFixed(4)} {ad.coin}
+            </Text>
+          </View>
+          <View>
+            <Text style={{ fontSize: 10, fontFamily: "Inter_400Regular", color: colors.mutedForeground }}>Limit (USD)</Text>
+            <Text style={{ fontSize: 13, fontFamily: "Inter_600SemiBold", color: colors.foreground }}>
+              {ad.min_amount.toLocaleString()} – {ad.max_amount.toLocaleString()}
+            </Text>
+          </View>
+        </View>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 5 }}>
+          {ad.payment_methods.slice(0, 3).map(pm => (
+            <View key={pm} style={{ backgroundColor: colors.secondary, borderRadius: 5,
+              paddingHorizontal: 8, paddingVertical: 3, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border }}>
+              <Text style={{ fontSize: 10, fontFamily: "Inter_400Regular", color: colors.mutedForeground }}>{pm}</Text>
+            </View>
+          ))}
+          {ad.payment_methods.length > 3 && (
+            <View style={{ backgroundColor: colors.secondary, borderRadius: 5, paddingHorizontal: 8, paddingVertical: 3, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border }}>
+              <Text style={{ fontSize: 10, fontFamily: "Inter_400Regular", color: colors.mutedForeground }}>+{ad.payment_methods.length - 3} more</Text>
+            </View>
+          )}
         </View>
       </View>
     </View>
