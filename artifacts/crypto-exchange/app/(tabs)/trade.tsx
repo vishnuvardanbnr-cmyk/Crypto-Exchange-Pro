@@ -1,6 +1,7 @@
 import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import { useLocalSearchParams } from "expo-router";
+import AsyncStorage from "@react-native-async-storage/async-storage";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -30,6 +31,20 @@ const ALL_PAIRS = [
   "ARB","OP","APT","SUI","INJ",
 ];
 const TIME_FRAMES = ["15m", "1H", "4H", "1D", "1W"];
+const ORDERS_KEY = "cryptox_orders_v1";
+
+type TradeOrder = {
+  id: string;
+  pair: string;
+  side: "Buy" | "Sell";
+  type: "Market" | "Limit" | "Stop";
+  amount: number;
+  price: number;
+  total: number;
+  fee: number;
+  status: "filled" | "open" | "cancelled";
+  timestamp: number;
+};
 
 function LivePriceBadge({ price, isPositive }: { price: number; isPositive: boolean }) {
   const { colors } = useTheme();
@@ -79,6 +94,8 @@ export default function TradeScreen() {
   const [chartTab, setChartTab] = useState<"chart" | "book" | "info">("chart");
   const [showPairModal, setShowPairModal] = useState(false);
   const [pairSearch, setPairSearch] = useState("");
+  const [orders, setOrders] = useState<TradeOrder[]>([]);
+  const [orderTab, setOrderTab] = useState<"open" | "history">("open");
   const [orderBook, setOrderBook] = useState<{ bids: OrderBookEntry[]; asks: OrderBookEntry[]; source?: string }>({ bids: [], asks: [] });
   const obIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
@@ -89,6 +106,26 @@ export default function TradeScreen() {
   const high24h = liveTicker ? liveTicker.high24h : staticCoin.high24h;
   const low24h = liveTicker ? liveTicker.low24h : staticCoin.low24h;
   const volume24h = liveTicker ? liveTicker.quoteVolume24h : staticCoin.volume24h;
+
+  useEffect(() => {
+    AsyncStorage.getItem(ORDERS_KEY).then((raw) => {
+      if (raw) setOrders(JSON.parse(raw));
+    });
+  }, []);
+
+  const saveOrders = useCallback(async (updated: TradeOrder[]) => {
+    setOrders(updated);
+    await AsyncStorage.setItem(ORDERS_KEY, JSON.stringify(updated));
+  }, []);
+
+  const cancelOrder = useCallback((id: string) => {
+    setOrders((prev) => {
+      const updated = prev.map((o) => o.id === id ? { ...o, status: "cancelled" as const } : o);
+      AsyncStorage.setItem(ORDERS_KEY, JSON.stringify(updated));
+      return updated;
+    });
+    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+  }, []);
 
   const fetchOrderBook = useCallback(async (symbol: string) => {
     try {
@@ -121,16 +158,37 @@ export default function TradeScreen() {
 
   const handleTrade = () => {
     if (numAmount <= 0) { Alert.alert("Enter Amount"); return; }
-    if (side === "Buy") {
-      if (!usdt || usdt.balance < usdTotal + fee) { Alert.alert("Insufficient USDT", `Need $${(usdTotal + fee).toFixed(2)} USDT.`); return; }
-      buyCoin(selectedBase, usdTotal, execPrice);
-    } else {
-      if (!baseCoin || baseCoin.balance < numAmount) { Alert.alert(`Insufficient ${selectedBase}`); return; }
-      sellCoin(selectedBase, usdTotal, execPrice);
+    const isMarket = orderType === "Market";
+    if (isMarket) {
+      if (side === "Buy") {
+        if (!usdt || usdt.balance < usdTotal + fee) { Alert.alert("Insufficient USDT", `Need $${(usdTotal + fee).toFixed(2)} USDT.`); return; }
+        buyCoin(selectedBase, usdTotal, execPrice);
+      } else {
+        if (!baseCoin || baseCoin.balance < numAmount) { Alert.alert(`Insufficient ${selectedBase}`); return; }
+        sellCoin(selectedBase, usdTotal, execPrice);
+      }
     }
+    const newOrder: TradeOrder = {
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      pair: `${selectedBase}/USDT`,
+      side,
+      type: orderType,
+      amount: numAmount,
+      price: execPrice,
+      total: usdTotal,
+      fee,
+      status: isMarket ? "filled" : "open",
+      timestamp: Date.now(),
+    };
+    saveOrders([newOrder, ...orders]);
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    Alert.alert("Order Filled", `${side} ${numAmount} ${selectedBase} at $${formatPrice(execPrice)}`);
+    Alert.alert(
+      isMarket ? "Order Filled" : "Order Placed",
+      `${side} ${numAmount} ${selectedBase} at $${formatPrice(execPrice)}`
+    );
     setAmount("");
+    setLimitPrice("");
+    if (!isMarket) setOrderTab("open");
   };
 
   const filteredPairs = ALL_PAIRS.filter((s) =>
@@ -437,6 +495,78 @@ export default function TradeScreen() {
             <Text style={styles.tradeBtnText}>{side} {selectedBase}</Text>
           </TouchableOpacity>
         </View>
+
+        {/* Orders Section */}
+        <View style={[styles.ordersPanel, { backgroundColor: colors.card, margin: 12, borderRadius: 18 }]}>
+          <View style={[styles.ordersPanelHeader, { borderBottomColor: colors.border }]}>
+            <Text style={[styles.ordersPanelTitle, { color: colors.foreground }]}>My Orders</Text>
+            <View style={styles.ordersTabRow}>
+              {(["open", "history"] as const).map((t) => (
+                <TouchableOpacity
+                  key={t}
+                  onPress={() => setOrderTab(t)}
+                  style={[styles.ordersTabBtn, { borderBottomColor: orderTab === t ? colors.primary : "transparent" }]}
+                >
+                  <Text style={[styles.ordersTabText, { color: orderTab === t ? colors.primary : colors.mutedForeground }]}>
+                    {t === "open" ? `Open (${orders.filter((o) => o.status === "open").length})` : "History"}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+          </View>
+
+          {(() => {
+            const filtered = orders.filter((o) =>
+              orderTab === "open" ? o.status === "open" : o.status !== "open"
+            );
+            if (filtered.length === 0) {
+              return (
+                <View style={styles.ordersEmpty}>
+                  <Feather name="file-text" size={32} color={colors.mutedForeground} style={{ opacity: 0.4 }} />
+                  <Text style={[styles.ordersEmptyText, { color: colors.mutedForeground }]}>
+                    {orderTab === "open" ? "No open orders" : "No order history yet"}
+                  </Text>
+                </View>
+              );
+            }
+            return filtered.map((o) => (
+              <View key={o.id} style={[styles.orderRow, { borderBottomColor: colors.border }]}>
+                <View style={styles.orderRowLeft}>
+                  <View style={[styles.orderSideBadge, { backgroundColor: o.side === "Buy" ? "#00C08722" : "#FF4B4B22" }]}>
+                    <Text style={[styles.orderSideText, { color: o.side === "Buy" ? "#00C087" : "#FF4B4B" }]}>{o.side}</Text>
+                  </View>
+                  <View>
+                    <Text style={[styles.orderPair, { color: colors.foreground }]}>{o.pair}</Text>
+                    <Text style={[styles.orderMeta, { color: colors.mutedForeground }]}>
+                      {o.type} · {new Date(o.timestamp).toLocaleString()}
+                    </Text>
+                  </View>
+                </View>
+                <View style={{ alignItems: "flex-end", gap: 4 }}>
+                  <Text style={[styles.orderAmt, { color: colors.foreground }]}>
+                    {o.amount.toFixed(6)} @ ${formatPrice(o.price)}
+                  </Text>
+                  {o.status === "open" ? (
+                    <TouchableOpacity
+                      onPress={() => cancelOrder(o.id)}
+                      style={[styles.cancelBtn, { borderColor: "#FF4B4B" }]}
+                    >
+                      <Text style={styles.cancelBtnText}>Cancel</Text>
+                    </TouchableOpacity>
+                  ) : (
+                    <View style={[styles.statusBadge, {
+                      backgroundColor: o.status === "filled" ? "#00C08722" : "#88888822"
+                    }]}>
+                      <Text style={[styles.statusText, { color: o.status === "filled" ? "#00C087" : "#888" }]}>
+                        {o.status.charAt(0).toUpperCase() + o.status.slice(1)}
+                      </Text>
+                    </View>
+                  )}
+                </View>
+              </View>
+            ));
+          })()}
+        </View>
       </ScrollView>
     </View>
   );
@@ -510,4 +640,23 @@ const styles = StyleSheet.create({
   balInfoText: { fontSize: 11, fontFamily: "Inter_400Regular" },
   tradeBtn: { paddingVertical: 16, borderRadius: 12, alignItems: "center" },
   tradeBtnText: { fontSize: 16, fontFamily: "Inter_700Bold", color: "#fff" },
+  ordersPanel: { overflow: "hidden" },
+  ordersPanelHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingHorizontal: 16, paddingTop: 14, paddingBottom: 0, borderBottomWidth: StyleSheet.hairlineWidth },
+  ordersPanelTitle: { fontSize: 15, fontFamily: "Inter_700Bold", paddingBottom: 14 },
+  ordersTabRow: { flexDirection: "row", gap: 4 },
+  ordersTabBtn: { paddingHorizontal: 2, paddingBottom: 14, marginLeft: 12, borderBottomWidth: 2 },
+  ordersTabText: { fontSize: 13, fontFamily: "Inter_600SemiBold" },
+  ordersEmpty: { alignItems: "center", justifyContent: "center", paddingVertical: 36, gap: 10 },
+  ordersEmptyText: { fontSize: 13, fontFamily: "Inter_400Regular" },
+  orderRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingHorizontal: 16, paddingVertical: 14, borderBottomWidth: StyleSheet.hairlineWidth },
+  orderRowLeft: { flexDirection: "row", alignItems: "center", gap: 12, flex: 1 },
+  orderSideBadge: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 6 },
+  orderSideText: { fontSize: 12, fontFamily: "Inter_700Bold" },
+  orderPair: { fontSize: 14, fontFamily: "Inter_600SemiBold" },
+  orderMeta: { fontSize: 11, fontFamily: "Inter_400Regular", marginTop: 2 },
+  orderAmt: { fontSize: 12, fontFamily: "Inter_500Medium" },
+  cancelBtn: { borderWidth: 1, borderRadius: 6, paddingHorizontal: 10, paddingVertical: 4 },
+  cancelBtnText: { fontSize: 11, fontFamily: "Inter_600SemiBold", color: "#FF4B4B" },
+  statusBadge: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 },
+  statusText: { fontSize: 11, fontFamily: "Inter_500Medium" },
 });
