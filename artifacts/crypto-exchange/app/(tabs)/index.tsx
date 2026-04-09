@@ -21,7 +21,7 @@ import CoinLogo from "@/components/CoinLogo";
 
 const FILTERS = ["All", "Gainers", "Losers", "Volume", "Market Cap"];
 // Fixed column widths for horizontal-scrollable market list
-const COL = { name: 165, price: 105, change: 88, vol: 82, mcap: 88 };
+const COL = { name: 130, price: 105, change: 88, vol: 82, mcap: 88 };
 
 function ConnectionDot({ connected }: { connected: boolean }) {
   const pulse = useRef(new Animated.Value(1)).current;
@@ -336,7 +336,7 @@ const styles = StyleSheet.create({
   rowLeft: { flexDirection: "row", alignItems: "center", gap: 6 },
   rowRank: { fontSize: 11, fontFamily: "Inter_400Regular", width: 16, textAlign: "center" },
   rowSymbol: { fontSize: 13, fontFamily: "Inter_600SemiBold" },
-  rowName: { fontSize: 11, fontFamily: "Inter_400Regular" },
+  rowName: { fontSize: 11, fontFamily: "Inter_400Regular", maxWidth: 62 },
   priceCell: { alignItems: "flex-end", borderRadius: 4, paddingVertical: 2, paddingHorizontal: 4 },
   rowPrice: { fontSize: 12, fontFamily: "Inter_600SemiBold", textAlign: "right" },
   changeBadge: { paddingHorizontal: 4, paddingVertical: 3, borderRadius: 5, alignItems: "center", marginHorizontal: 2 },
