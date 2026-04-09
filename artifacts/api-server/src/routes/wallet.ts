@@ -237,34 +237,80 @@ router.post("/wallet/withdraw", async (req, res) => {
   }
 });
 
-// GET /api/wallet/transactions — user's deposit & withdrawal history
+// GET /api/wallet/transactions — paginated deposit & withdrawal history
+// Query params: page (1-based, default 1), limit (default 20, max 50), source (all|deposit|withdraw)
 router.get("/wallet/transactions", async (req, res) => {
   const userId = requireUser(req, res);
   if (!userId) return;
   try {
-    const deposits = await query<any>(
-      `SELECT id, 'deposit_request' AS source, coin, network,
-              CAST(amount AS FLOAT) as amount, tx_hash, status, created_at, note
-       FROM deposit_requests WHERE user_id=$1 ORDER BY created_at DESC LIMIT 100`,
-      [userId]
-    );
-    const withdrawals = await query<any>(
-      `SELECT id, 'withdrawal' AS source, coin, network,
-              CAST(amount AS FLOAT) as amount, to_address, status, created_at, note
-       FROM withdrawal_requests WHERE user_id=$1 ORDER BY created_at DESC LIMIT 100`,
-      [userId]
-    );
-    const onChain = await query<any>(
-      `SELECT id, 'on_chain' AS source, coin, network,
-              CAST(amount AS FLOAT) as amount, tx_hash, status, detected_at AS created_at
-       FROM deposit_scan_log WHERE user_id=$1 ORDER BY detected_at DESC LIMIT 100`,
-      [userId]
-    );
+    const pageSize = Math.min(50, Math.max(1, parseInt(req.query.limit as string) || 20));
+    const page = Math.max(1, parseInt(req.query.page as string) || 1);
+    const offset = (page - 1) * pageSize;
+    const source = (req.query.source as string) ?? "all";
 
-    const all = [...deposits, ...withdrawals, ...onChain].sort(
-      (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
-    );
-    res.json({ transactions: all });
+    // Build the UNION subqueries based on the source filter
+    const parts: string[] = [];
+    const params: any[] = [userId];
+
+    if (source === "all" || source === "deposit") {
+      parts.push(
+        `SELECT CAST(id AS TEXT) AS id, 'deposit_request' AS source, coin,
+                COALESCE(network, '') AS network,
+                CAST(amount AS FLOAT) AS amount,
+                COALESCE(tx_hash, '') AS tx_hash,
+                COALESCE(to_address, '') AS to_address,
+                status, created_at,
+                COALESCE(note, '') AS note
+         FROM deposit_requests WHERE user_id=$1`
+      );
+    }
+    if (source === "all" || source === "withdraw") {
+      parts.push(
+        `SELECT CAST(id AS TEXT) AS id, 'withdrawal' AS source, coin,
+                COALESCE(network, '') AS network,
+                CAST(amount AS FLOAT) AS amount,
+                COALESCE(tx_hash, '') AS tx_hash,
+                COALESCE(to_address, '') AS to_address,
+                status, created_at,
+                COALESCE(note, '') AS note
+         FROM withdrawal_requests WHERE user_id=$1`
+      );
+    }
+    if (source === "all" || source === "deposit") {
+      parts.push(
+        `SELECT CAST(id AS TEXT) AS id, 'on_chain' AS source, coin,
+                COALESCE(network, '') AS network,
+                CAST(amount AS FLOAT) AS amount,
+                COALESCE(tx_hash, '') AS tx_hash,
+                '' AS to_address,
+                status, detected_at AS created_at,
+                '' AS note
+         FROM deposit_scan_log WHERE user_id=$1`
+      );
+    }
+
+    if (parts.length === 0) {
+      return res.json({ transactions: [], total: 0, page, pageSize, hasMore: false });
+    }
+
+    // Count total for this user+filter
+    const countSql = `SELECT COUNT(*) AS cnt FROM (${parts.join(" UNION ALL ")}) t`;
+    const countRow = await queryOne<{ cnt: string }>(countSql, params);
+    const total = parseInt(countRow?.cnt ?? "0", 10);
+
+    // Fetch one page
+    const dataSql = `
+      SELECT * FROM (${parts.join(" UNION ALL ")}) t
+      ORDER BY created_at DESC
+      LIMIT ${pageSize + 1} OFFSET ${offset}
+    `;
+    const rows = await query<any>(dataSql, params);
+
+    // Use the extra row to determine hasMore, then slice it off
+    const hasMore = rows.length > pageSize;
+    const transactions = hasMore ? rows.slice(0, pageSize) : rows;
+
+    res.json({ transactions, total, page, pageSize, hasMore });
   } catch (err: any) {
     res.status(500).json({ error: err.message });
   }

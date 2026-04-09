@@ -66,7 +66,7 @@ interface UserWalletCtx {
   submitDepositRequest: (req: DepositRequest) => Promise<{ id: string }>;
   submitWithdrawal: (req: WithdrawRequest) => Promise<{ id: string }>;
   checkDeposits: (coin?: string) => Promise<{ found: number; credited: number; scanned: number }>;
-  fetchTransactionHistory: () => Promise<TxHistoryItem[]>;
+  fetchTransactionHistory: (opts?: { page?: number; pageSize?: number; source?: "all" | "deposit" | "withdraw" }) => Promise<{ items: TxHistoryItem[]; hasMore: boolean; total: number }>;
   totalUsd: (priceMap: Record<string, number>) => number;
 }
 
@@ -87,7 +87,7 @@ const Ctx = createContext<UserWalletCtx>({
   submitDepositRequest: async () => ({ id: "" }),
   submitWithdrawal: async () => ({ id: "" }),
   checkDeposits: async () => ({ found: 0, credited: 0, scanned: 0 }),
-  fetchTransactionHistory: async () => [],
+  fetchTransactionHistory: async () => ({ items: [], hasMore: false, total: 0 }),
   totalUsd: () => 0,
 });
 
@@ -175,15 +175,29 @@ export function UserWalletProvider({ children }: { children: React.ReactNode }) 
     return data;
   }, [user?.id, fetchBalances]);
 
-  const fetchTransactionHistory = useCallback(async (): Promise<TxHistoryItem[]> => {
-    if (!user?.id) return [];
+  const fetchTransactionHistory = useCallback(async (
+    opts: { page?: number; pageSize?: number; source?: "all" | "deposit" | "withdraw" } = {}
+  ): Promise<{ items: TxHistoryItem[]; hasMore: boolean; total: number }> => {
+    if (!user?.id) return { items: [], hasMore: false, total: 0 };
     try {
-      const res = await fetch(`${API_BASE}/api/wallet/transactions`, {
+      const page = opts.page ?? 1;
+      const pageSize = opts.pageSize ?? 20;
+      const source = opts.source ?? "all";
+      const qs = new URLSearchParams({
+        page: String(page),
+        limit: String(pageSize),
+        source,
+      });
+      const res = await fetch(`${API_BASE}/api/wallet/transactions?${qs}`, {
         headers: authHeaders(user.id),
       });
       const data = await res.json();
-      return data.transactions ?? [];
-    } catch { return []; }
+      return {
+        items: data.transactions ?? [],
+        hasMore: data.hasMore ?? false,
+        total: data.total ?? 0,
+      };
+    } catch { return { items: [], hasMore: false, total: 0 }; }
   }, [user?.id]);
 
   const checkDeposits = useCallback(async (coin?: string): Promise<{ found: number; credited: number; scanned: number }> => {

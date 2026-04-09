@@ -997,73 +997,91 @@ function AssetActionSheet({ asset, colors, onClose, onDeposit, onWithdraw, onTra
 }
 
 // ─── TransactionHistoryModal ────────────────────────────────────────────────
+const TX_PAGE_SIZE = 20;
+
+function txStatusColor(status: string, muted: string) {
+  if (["credited","approved","released","confirmed"].includes(status)) return "#0ECB81";
+  if (["pending","confirming","detected"].includes(status)) return "#F0B90B";
+  if (["rejected","failed","cancelled"].includes(status)) return "#F6465D";
+  return muted;
+}
+function txStatusLabel(status: string) {
+  const m: Record<string,string> = {
+    credited:"Credited", approved:"Approved", released:"Completed",
+    pending:"Pending", confirming:"Confirming", detected:"Detected",
+    rejected:"Rejected", failed:"Failed", cancelled:"Cancelled", confirmed:"Confirmed",
+  };
+  return m[status] ?? status;
+}
+function txTypeIcon(source: TxHistoryItem["source"]) {
+  return source === "withdrawal"
+    ? { icon: "arrow-up-circle" as const, color: "#F6465D" }
+    : { icon: "arrow-down-circle" as const, color: "#0ECB81" };
+}
+function txTypeLabel(source: TxHistoryItem["source"]) {
+  if (source === "withdrawal") return "Withdrawal";
+  if (source === "on_chain") return "On-chain Deposit";
+  return "Deposit Request";
+}
+function txFormatDate(s: string) {
+  const d = new Date(s);
+  return (
+    d.toLocaleDateString("en-US", { month: "short", day: "numeric" }) +
+    "  " +
+    d.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" })
+  );
+}
+
 function TransactionHistoryModal({ visible, onClose }: { visible: boolean; onClose: () => void }) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const { fetchTransactionHistory } = useUserWallet();
   const { user } = useAuth();
-  const [txList, setTxList] = useState<TxHistoryItem[]>([]);
-  const [loading, setLoading] = useState(false);
-  const [filter, setFilter] = useState<"all" | "deposit" | "withdraw">("all");
 
+  const [txList, setTxList]         = useState<TxHistoryItem[]>([]);
+  const [total, setTotal]           = useState(0);
+  const [hasMore, setHasMore]       = useState(false);
+  const [page, setPage]             = useState(1);
+  const [loading, setLoading]       = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [filter, setFilter]         = useState<"all" | "deposit" | "withdraw">("all");
+
+  // Reset + load page 1 whenever the modal opens or filter changes
   useEffect(() => {
     if (!visible || !user) return;
+    setTxList([]);
+    setPage(1);
+    setHasMore(false);
     setLoading(true);
-    fetchTransactionHistory().then((items) => {
+    fetchTransactionHistory({ page: 1, pageSize: TX_PAGE_SIZE, source: filter }).then(({ items, hasMore: hm, total: t }) => {
       setTxList(items);
+      setHasMore(hm);
+      setTotal(t);
       setLoading(false);
     });
-  }, [visible, user]);
+  }, [visible, user, filter]);
 
-  const filtered = txList.filter((tx) => {
-    if (filter === "deposit") return tx.source === "deposit_request" || tx.source === "on_chain";
-    if (filter === "withdraw") return tx.source === "withdrawal";
-    return true;
-  });
-
-  function statusColor(status: string) {
-    if (status === "credited" || status === "approved" || status === "released") return "#0ECB81";
-    if (status === "pending" || status === "confirming" || status === "detected") return "#F0B90B";
-    if (status === "rejected" || status === "failed" || status === "cancelled") return "#F6465D";
-    return colors.mutedForeground;
-  }
-
-  function statusLabel(status: string) {
-    const map: Record<string, string> = {
-      credited: "Credited", approved: "Approved", released: "Completed",
-      pending: "Pending", confirming: "Confirming", detected: "Detected",
-      rejected: "Rejected", failed: "Failed", cancelled: "Cancelled",
-      confirmed: "Confirmed",
-    };
-    return map[status] ?? status;
-  }
-
-  function txIcon(tx: TxHistoryItem) {
-    if (tx.source === "withdrawal") return { icon: "arrow-up-circle", color: "#F6465D" };
-    return { icon: "arrow-down-circle", color: "#0ECB81" };
-  }
-
-  function txLabel(tx: TxHistoryItem) {
-    if (tx.source === "withdrawal") return "Withdrawal";
-    if (tx.source === "on_chain") return "On-chain Deposit";
-    return "Deposit Request";
-  }
-
-  function formatDate(dateStr: string) {
-    const d = new Date(dateStr);
-    return d.toLocaleDateString("en-US", { month: "short", day: "numeric" }) + "  " +
-      d.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" });
-  }
+  const loadMore = useCallback(async () => {
+    if (loadingMore || !hasMore) return;
+    setLoadingMore(true);
+    const nextPage = page + 1;
+    const { items, hasMore: hm } = await fetchTransactionHistory({ page: nextPage, pageSize: TX_PAGE_SIZE, source: filter });
+    setTxList((prev) => [...prev, ...items]);
+    setPage(nextPage);
+    setHasMore(hm);
+    setLoadingMore(false);
+  }, [loadingMore, hasMore, page, filter, fetchTransactionHistory]);
 
   const filters: { key: typeof filter; label: string }[] = [
-    { key: "all", label: "All" },
-    { key: "deposit", label: "Deposits" },
-    { key: "withdraw", label: "Withdrawals" },
+    { key: "all",      label: "All"          },
+    { key: "deposit",  label: "Deposits"     },
+    { key: "withdraw", label: "Withdrawals"  },
   ];
 
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
       <View style={{ flex: 1, backgroundColor: colors.background, paddingBottom: insets.bottom }}>
+
         {/* Header */}
         <View style={[styles.transferHeader, { borderBottomColor: colors.border }]}>
           <TouchableOpacity
@@ -1074,8 +1092,10 @@ function TransactionHistoryModal({ visible, onClose }: { visible: boolean; onClo
           </TouchableOpacity>
           <View style={{ alignItems: "center", gap: 2 }}>
             <Text style={[styles.transferTitle, { color: colors.foreground }]}>Transaction History</Text>
-            {txList.length > 0 && (
-              <Text style={{ fontSize: 11, fontFamily: "Inter_400Regular", color: colors.mutedForeground }}>{txList.length} record{txList.length !== 1 ? "s" : ""}</Text>
+            {total > 0 && !loading && (
+              <Text style={{ fontSize: 11, fontFamily: "Inter_500Medium", color: colors.mutedForeground }}>
+                {txList.length} of {total} record{total !== 1 ? "s" : ""}
+              </Text>
             )}
           </View>
           <View style={{ width: 40 }} />
@@ -1101,74 +1121,124 @@ function TransactionHistoryModal({ visible, onClose }: { visible: boolean; onClo
           ))}
         </View>
 
+        {/* Body */}
         {loading ? (
           <View style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: 14 }}>
             <ActivityIndicator size="large" color={colors.primary} />
-            <Text style={{ fontSize: 13, fontFamily: "Inter_400Regular", color: colors.mutedForeground }}>Loading history…</Text>
+            <Text style={{ fontSize: 13, fontFamily: "Inter_500Medium", color: colors.mutedForeground }}>Loading history…</Text>
           </View>
         ) : !user ? (
           <View style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: 12, paddingHorizontal: 32 }}>
             <Feather name="user" size={44} color={colors.border} />
             <Text style={{ fontSize: 16, fontFamily: "Inter_600SemiBold", color: colors.foreground }}>Sign in required</Text>
-            <Text style={{ fontSize: 13, fontFamily: "Inter_400Regular", color: colors.mutedForeground, textAlign: "center" }}>Please sign in to view your transaction history.</Text>
+            <Text style={{ fontSize: 13, fontFamily: "Inter_500Medium", color: colors.mutedForeground, textAlign: "center" }}>Please sign in to view your transaction history.</Text>
           </View>
-        ) : filtered.length === 0 ? (
+        ) : txList.length === 0 ? (
           <View style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: 12, paddingHorizontal: 32 }}>
             <View style={{ width: 72, height: 72, borderRadius: 36, backgroundColor: colors.card, alignItems: "center", justifyContent: "center" }}>
               <Feather name="inbox" size={32} color={colors.mutedForeground} />
             </View>
             <Text style={{ fontSize: 16, fontFamily: "Inter_600SemiBold", color: colors.foreground }}>No transactions yet</Text>
-            <Text style={{ fontSize: 13, fontFamily: "Inter_400Regular", color: colors.mutedForeground, textAlign: "center" }}>
+            <Text style={{ fontSize: 13, fontFamily: "Inter_500Medium", color: colors.mutedForeground, textAlign: "center" }}>
               Your deposits and withdrawals will appear here.
             </Text>
           </View>
         ) : (
-          <ScrollView contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 32 }} showsVerticalScrollIndicator={false}>
+          <ScrollView
+            contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 40 }}
+            showsVerticalScrollIndicator={false}
+          >
+            {/* Transaction list card */}
             <View style={{ backgroundColor: colors.card, borderRadius: 18, overflow: "hidden", borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border }}>
-              {filtered.map((tx, i) => {
-                const { icon, color } = txIcon(tx);
+              {txList.map((tx, i) => {
+                const { icon, color } = txTypeIcon(tx.source);
                 const coinColor = DEP_COLORS[tx.coin] ?? "#848E9C";
-                const sc = statusColor(tx.status);
+                const sc = txStatusColor(tx.status, colors.mutedForeground);
                 return (
                   <View
-                    key={`${tx.source}-${tx.id}`}
+                    key={`${tx.source}-${tx.id}-${i}`}
                     style={[
                       { flexDirection: "row", alignItems: "center", gap: 14, paddingVertical: 14, paddingHorizontal: 16 },
-                      i < filtered.length - 1 && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
+                      i < txList.length - 1 && { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
                     ]}
                   >
-                    {/* Icon */}
+                    {/* Direction icon */}
                     <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: color + "18", alignItems: "center", justifyContent: "center" }}>
-                      <Feather name={icon as any} size={20} color={color} />
+                      <Feather name={icon} size={20} color={color} />
                     </View>
 
-                    {/* Info */}
+                    {/* Left: type + date + network */}
                     <View style={{ flex: 1, gap: 3 }}>
                       <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                        <Text style={{ fontSize: 14, fontFamily: "Inter_600SemiBold", color: colors.foreground }}>{txLabel(tx)}</Text>
+                        <Text style={{ fontSize: 14, fontFamily: "Inter_600SemiBold", color: colors.foreground }}>{txTypeLabel(tx.source)}</Text>
                         <View style={{ backgroundColor: coinColor + "18", borderRadius: 6, paddingHorizontal: 6, paddingVertical: 2 }}>
                           <Text style={{ fontSize: 10, fontFamily: "Inter_700Bold", color: coinColor }}>{tx.coin}</Text>
                         </View>
                       </View>
-                      <Text style={{ fontSize: 11, fontFamily: "Inter_400Regular", color: colors.mutedForeground }}>{formatDate(tx.created_at)}</Text>
-                      {tx.network && (
-                        <Text style={{ fontSize: 11, fontFamily: "Inter_400Regular", color: colors.mutedForeground }}>{tx.network} network</Text>
+                      <Text style={{ fontSize: 11, fontFamily: "Inter_500Medium", color: colors.mutedForeground }}>
+                        {txFormatDate(tx.created_at)}
+                      </Text>
+                      {!!tx.network && (
+                        <Text style={{ fontSize: 11, fontFamily: "Inter_500Medium", color: colors.mutedForeground }}>
+                          {tx.network} network
+                        </Text>
                       )}
                     </View>
 
-                    {/* Amount + Status */}
-                    <View style={{ alignItems: "flex-end", gap: 4 }}>
+                    {/* Right: amount + status badge */}
+                    <View style={{ alignItems: "flex-end", gap: 5 }}>
                       <Text style={{ fontSize: 14, fontFamily: "Inter_700Bold", color: tx.source === "withdrawal" ? "#F6465D" : "#0ECB81" }}>
-                        {tx.source === "withdrawal" ? "-" : "+"}{tx.amount != null ? tx.amount.toFixed(tx.amount < 0.001 ? 8 : 6) : "—"} {tx.coin}
+                        {tx.source === "withdrawal" ? "−" : "+"}
+                        {tx.amount != null
+                          ? tx.amount.toFixed(tx.amount < 0.001 ? 8 : 6)
+                          : "—"}{" "}
+                        {tx.coin}
                       </Text>
-                      <View style={{ backgroundColor: sc + "18", borderRadius: 6, paddingHorizontal: 7, paddingVertical: 2 }}>
-                        <Text style={{ fontSize: 10, fontFamily: "Inter_700Bold", color: sc }}>{statusLabel(tx.status)}</Text>
+                      <View style={{ backgroundColor: sc + "20", borderRadius: 6, paddingHorizontal: 7, paddingVertical: 2 }}>
+                        <Text style={{ fontSize: 10, fontFamily: "Inter_700Bold", color: sc }}>
+                          {txStatusLabel(tx.status)}
+                        </Text>
                       </View>
                     </View>
                   </View>
                 );
               })}
             </View>
+
+            {/* Pagination footer */}
+            {hasMore && (
+              <TouchableOpacity
+                onPress={loadMore}
+                disabled={loadingMore}
+                activeOpacity={0.75}
+                style={{
+                  marginTop: 16, height: 48, borderRadius: 14,
+                  backgroundColor: colors.secondary,
+                  borderWidth: 1, borderColor: colors.border,
+                  alignItems: "center", justifyContent: "center",
+                  flexDirection: "row", gap: 10,
+                }}
+              >
+                {loadingMore ? (
+                  <ActivityIndicator size="small" color={colors.primary} />
+                ) : (
+                  <Feather name="chevrons-down" size={16} color={colors.primary} />
+                )}
+                <Text style={{ fontSize: 14, fontFamily: "Inter_600SemiBold", color: colors.primary }}>
+                  {loadingMore ? "Loading…" : `Load more  ·  ${total - txList.length} remaining`}
+                </Text>
+              </TouchableOpacity>
+            )}
+
+            {/* End-of-list indicator when everything is loaded */}
+            {!hasMore && txList.length > TX_PAGE_SIZE && (
+              <View style={{ alignItems: "center", paddingTop: 20, gap: 4 }}>
+                <View style={{ width: 36, height: 1, backgroundColor: colors.border }} />
+                <Text style={{ fontSize: 11, fontFamily: "Inter_500Medium", color: colors.mutedForeground, marginTop: 8 }}>
+                  All {total} transaction{total !== 1 ? "s" : ""} loaded
+                </Text>
+              </View>
+            )}
           </ScrollView>
         )}
       </View>
