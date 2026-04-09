@@ -859,7 +859,7 @@ function WithdrawModal({ visible, onClose }: { visible: boolean; onClose: () => 
 
   const displayCoins: { coin: string; available: number }[] = coinsWithBalance.length > 0
     ? coinsWithBalance.map((c) => ({ coin: c.coin, available: c.available }))
-    : DEPOSIT_COINS.slice(0, 6).map((sym) => ({ coin: sym, available: 0 }));
+    : ["BTC","ETH","USDT","USDC","SOL","BNB"].map((sym) => ({ coin: sym, available: 0 }));
 
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
