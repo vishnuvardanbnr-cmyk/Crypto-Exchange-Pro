@@ -38,8 +38,9 @@ const COIN_OPTIONS = [
 type DepositRow = { id: number; user_id: string; coin: string; network: string; amount: string; status: string; created_at: string };
 type WithdrawalRow = { id: number; user_id: string; coin: string; amount: string; address: string; status: string; created_at: string };
 type AddressRow = { id: number; coin: string; network: string; address: string; memo?: string; label?: string };
+type UserAddressRow = { id: number; user_id: string; coin: string; network: string; address: string; memo?: string; created_at: string };
 
-type Panel = "menu" | "credit" | "addresses" | "deposits" | "withdrawals";
+type Panel = "menu" | "credit" | "userAddresses" | "addresses" | "deposits" | "withdrawals";
 
 export default function AdminScreen() {
   const { colors } = useTheme();
@@ -107,6 +108,7 @@ export default function AdminScreen() {
   }
 
   if (panel === "credit") return <CreditPanel colors={colors} insets={insets} onBack={() => setPanel("menu")} topPad={topPad} />;
+  if (panel === "userAddresses") return <UserAddressesPanel colors={colors} insets={insets} onBack={() => setPanel("menu")} topPad={topPad} />;
   if (panel === "addresses") return <AddressesPanel colors={colors} insets={insets} onBack={() => setPanel("menu")} topPad={topPad} />;
   if (panel === "deposits") return <DepositsPanel colors={colors} insets={insets} onBack={() => setPanel("menu")} topPad={topPad} />;
   if (panel === "withdrawals") return <WithdrawalsPanel colors={colors} insets={insets} onBack={() => setPanel("menu")} topPad={topPad} />;
@@ -124,8 +126,9 @@ export default function AdminScreen() {
       </View>
       <ScrollView contentContainerStyle={{ padding: 16, gap: 10 }}>
         <Text style={[styles.sectionLabel, { color: colors.mutedForeground }]}>WALLET MANAGEMENT</Text>
-        <MenuCard icon="plus-circle" iconColor="#0ECB81" title="Credit User Balance" desc="Add funds to a user's account" onPress={() => setPanel("credit")} colors={colors} />
-        <MenuCard icon="map-pin" iconColor="#F0B90B" title="Deposit Addresses" desc="Manage admin wallet addresses per coin/network" onPress={() => setPanel("addresses")} colors={colors} />
+        <MenuCard icon="plus-circle" iconColor="#0ECB81" title="Credit User Balance" desc="Add funds to a user's account after deposit confirmation" onPress={() => setPanel("credit")} colors={colors} />
+        <MenuCard icon="users" iconColor="#628EEA" title="User Deposit Addresses" desc="View each user's unique deposit address per coin" onPress={() => setPanel("userAddresses")} colors={colors} />
+        <MenuCard icon="map-pin" iconColor="#F0B90B" title="Admin Hot Wallet" desc="Configure admin sweep-to wallet addresses" onPress={() => setPanel("addresses")} colors={colors} />
         <Text style={[styles.sectionLabel, { color: colors.mutedForeground, marginTop: 8 }]}>REQUESTS</Text>
         <MenuCard icon="arrow-down-circle" iconColor="#628EEA" title="Deposit Requests" desc="View user deposit submissions" onPress={() => setPanel("deposits")} colors={colors} />
         <MenuCard icon="arrow-up-circle" iconColor="#9945FF" title="Withdrawal Requests" desc="View and process withdrawal requests" onPress={() => setPanel("withdrawals")} colors={colors} />
@@ -233,6 +236,102 @@ function CreditPanel({ colors, insets, onBack, topPad }: any) {
   );
 }
 
+function UserAddressesPanel({ colors, insets, onBack, topPad }: any) {
+  const [rows, setRows] = useState<UserAddressRow[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [filterCoin, setFilterCoin] = useState("");
+  const [copied, setCopied] = useState<number | null>(null);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const url = filterCoin ? `/api/admin/user-deposit-addresses?coin=${filterCoin}` : "/api/admin/user-deposit-addresses";
+      const res = await adminFetch(url);
+      const data = await res.json();
+      setRows(data.addresses ?? []);
+    } catch { } finally { setLoading(false); }
+  }, [filterCoin]);
+
+  useEffect(() => { load(); }, [load]);
+
+  const copyAddr = async (row: UserAddressRow) => {
+    const { Clipboard } = await import("expo-clipboard");
+    await Clipboard.setStringAsync(row.address);
+    setCopied(row.id);
+    setTimeout(() => setCopied(null), 2000);
+  };
+
+  return (
+    <View style={[styles.screen, { backgroundColor: colors.background }]}>
+      <View style={[styles.header, { paddingTop: topPad, backgroundColor: colors.card, borderBottomColor: colors.border }]}>
+        <TouchableOpacity onPress={onBack} style={styles.backBtn}><Feather name="arrow-left" size={20} color={colors.foreground} /></TouchableOpacity>
+        <Text style={[styles.headerTitle, { color: colors.foreground }]}>User Deposit Addresses</Text>
+        <TouchableOpacity onPress={load} style={styles.backBtn}><Feather name="refresh-cw" size={18} color={colors.primary} /></TouchableOpacity>
+      </View>
+
+      <View style={{ paddingHorizontal: 16, paddingTop: 12 }}>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingBottom: 12 }}>
+          {["", ...COIN_OPTIONS].map((s) => (
+            <TouchableOpacity key={s || "all"} onPress={() => setFilterCoin(s)} style={[styles.chip, { backgroundColor: filterCoin === s ? colors.primary : colors.card, borderColor: filterCoin === s ? colors.primary : colors.border }]} activeOpacity={0.8}>
+              <Text style={{ fontSize: 12, fontFamily: "Inter_600SemiBold", color: filterCoin === s ? colors.primaryForeground : colors.foreground }}>{s || "All"}</Text>
+            </TouchableOpacity>
+          ))}
+        </ScrollView>
+      </View>
+
+      {loading ? (
+        <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}><ActivityIndicator color={colors.primary} size="large" /></View>
+      ) : (
+        <ScrollView contentContainerStyle={{ padding: 16, gap: 10 }}>
+          {rows.length === 0 ? (
+            <View style={{ alignItems: "center", paddingVertical: 48, gap: 10 }}>
+              <Feather name="users" size={40} color={colors.border} />
+              <Text style={{ fontSize: 15, fontFamily: "Inter_600SemiBold", color: colors.foreground }}>No addresses generated yet</Text>
+              <Text style={{ fontSize: 13, fontFamily: "Inter_400Regular", color: colors.mutedForeground, textAlign: "center" }}>
+                Addresses appear here once users open the deposit flow.
+              </Text>
+            </View>
+          ) : (
+            rows.map((row) => (
+              <View key={row.id} style={[styles.addrCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+                <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                    <View style={[styles.coinBadge, { backgroundColor: colors.secondary }]}>
+                      <Text style={{ fontSize: 11, fontFamily: "Inter_700Bold", color: colors.foreground }}>{row.coin}</Text>
+                    </View>
+                    <Text style={{ fontSize: 11, fontFamily: "Inter_400Regular", color: colors.mutedForeground }}>{row.network}</Text>
+                  </View>
+                  <Text style={{ fontSize: 10, fontFamily: "Inter_400Regular", color: colors.mutedForeground }}>
+                    {new Date(row.created_at).toLocaleDateString()}
+                  </Text>
+                </View>
+                <Text style={{ fontSize: 11, fontFamily: "Inter_500Medium", color: colors.mutedForeground, marginBottom: 4 }}>
+                  User: <Text style={{ color: colors.foreground }}>{row.user_id}</Text>
+                </Text>
+                <TouchableOpacity
+                  style={{ backgroundColor: colors.secondary, borderRadius: 8, padding: 10, flexDirection: "row", alignItems: "center", gap: 8 }}
+                  onPress={() => copyAddr(row)}
+                  activeOpacity={0.8}
+                >
+                  <Text style={{ flex: 1, fontSize: 12, fontFamily: "Inter_400Regular", color: colors.foreground }} numberOfLines={1}>
+                    {row.address}
+                  </Text>
+                  <Feather name={copied === row.id ? "check" : "copy"} size={14} color={copied === row.id ? "#0ECB81" : colors.primary} />
+                </TouchableOpacity>
+                {row.memo ? (
+                  <Text style={{ fontSize: 11, fontFamily: "Inter_400Regular", color: "#F0B90B", marginTop: 6 }}>
+                    Memo/Tag: {row.memo}
+                  </Text>
+                ) : null}
+              </View>
+            ))
+          )}
+        </ScrollView>
+      )}
+    </View>
+  );
+}
+
 function AddressesPanel({ colors, insets, onBack, topPad }: any) {
   const [addresses, setAddresses] = useState<AddressRow[]>([]);
   const [loading, setLoading] = useState(true);
@@ -281,7 +380,7 @@ function AddressesPanel({ colors, insets, onBack, topPad }: any) {
         <TouchableOpacity onPress={() => { if (adding) setAdding(false); else onBack(); }} style={styles.backBtn}>
           <Feather name="arrow-left" size={20} color={colors.foreground} />
         </TouchableOpacity>
-        <Text style={[styles.headerTitle, { color: colors.foreground }]}>{adding ? "Add Address" : "Deposit Addresses"}</Text>
+        <Text style={[styles.headerTitle, { color: colors.foreground }]}>{adding ? "Add Hot Wallet" : "Admin Hot Wallet"}</Text>
         {!adding ? (
           <TouchableOpacity onPress={() => setAdding(true)} style={styles.backBtn}>
             <Feather name="plus" size={22} color={colors.primary} />

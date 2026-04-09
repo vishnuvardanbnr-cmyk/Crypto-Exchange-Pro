@@ -34,23 +34,26 @@ See the `pnpm-workspace` skill for workspace structure, TypeScript setup, and pa
 - DEX wallet flow: seed phrase generation → verification → activation
 - CEX wallet: real custodial system backed by PostgreSQL
 
-#### Real Custodial Wallet System
+#### Real Custodial Wallet System (Binance-style)
 - `context/UserWalletContext.tsx` — fetches real DB balances, deposit address, networks, submit deposit/withdrawal
-- **DB tables**: `user_balances`, `admin_deposit_addresses`, `deposit_requests`, `withdrawal_requests`
-- **API routes**: `GET /api/wallet/balances`, `GET /api/wallet/deposit-address/:coin`, `GET /api/wallet/deposit-networks/:coin`, `POST /api/wallet/deposit-request`, `POST /api/wallet/withdraw`
+- **DB tables**: `user_balances`, `user_deposit_addresses`, `admin_deposit_addresses`, `deposit_requests`, `withdrawal_requests`
+- **Deposit model**: each user gets their own unique address per coin/network (deterministic, stored in DB); admin monitors those and sweeps funds to admin hot wallet, then credits the user
+- **Supported networks**: defined in `src/lib/depositNetworks.ts` (15 coins, 24 networks); XRP/ATOM auto-generate a unique memo/tag
+- **API routes**: `GET /api/wallet/balances`, `GET /api/wallet/deposit-address/:coin?network=`, `GET /api/wallet/deposit-networks/:coin`, `POST /api/wallet/deposit-request`, `POST /api/wallet/withdraw`
 - CEX Wallet tab shows real balances from DB, sorted by USD value descending
-- Deposit modal: coin → network → admin address with copy button (multi-step)
-- Withdraw modal: uses real `submitWithdrawal`, deducts from locked balance
+- Deposit modal: coin → network → user's unique address with copy button + "Unique to you" badge
+- Withdraw modal: uses real `submitWithdrawal`, moves balance from available→locked
 - Auth: `x-user-id` header (user's ID from AsyncStorage)
 
 #### Admin Panel (`app/admin.tsx`)
 - Accessible via Settings → Admin Panel
 - Key-gated (`cryptox-admin-2024`)
-- **Credit User Balance**: credit any coin to any user ID immediately
-- **Deposit Addresses**: list + add admin wallet addresses per coin/network (upsert)
-- **Deposit Requests**: view all user deposit submissions
-- **Withdrawal Requests**: view + approve (moves to `approved` status, deducts locked balance)
-- Admin API: `POST /api/admin/credit`, `GET|POST /api/admin/deposit-addresses`, `GET /api/admin/deposits`, `GET /api/admin/withdrawals`, `POST /api/admin/withdrawals/:id/approve`
+- **Credit User Balance**: credit any coin to any user ID immediately after deposit confirmation
+- **User Deposit Addresses**: view every user's unique per-coin/network address with filter by coin — lets admin match incoming on-chain transactions to users
+- **Admin Hot Wallet**: configure admin's own wallet addresses (where funds are swept to)
+- **Deposit Requests**: view all user deposit notifications
+- **Withdrawal Requests**: view + approve (deducts locked balance, marks approved)
+- Admin API: `POST /api/admin/credit`, `GET /api/admin/user-deposit-addresses`, `GET|POST /api/admin/deposit-addresses`, `GET /api/admin/deposits`, `GET /api/admin/withdrawals`, `POST /api/admin/withdrawals/:id/approve`
 - Admin key: `cryptox-admin-2024` (header: `X-Admin-Key`)
 
 #### Auth System (`context/AuthContext.tsx`, `app/auth.tsx`)

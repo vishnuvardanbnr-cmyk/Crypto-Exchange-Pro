@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { query, queryOne } from "../lib/db";
 import { randomUUID } from "crypto";
+import { COIN_NETWORKS, generateDepositAddress } from "../lib/depositNetworks";
 
 const router = Router();
 
@@ -30,36 +31,68 @@ router.get("/wallet/balances", async (req, res) => {
   }
 });
 
+// GET /api/wallet/deposit-networks/:coin — list supported networks for a coin
+router.get("/wallet/deposit-networks/:coin", (req, res) => {
+  const coin = req.params.coin.toUpperCase();
+  const networks = COIN_NETWORKS[coin];
+  if (!networks || networks.length === 0) {
+    return res.json({ networks: [] });
+  }
+  res.json({
+    networks: networks.map((n) => ({
+      coin,
+      network: n.network,
+      label: n.label,
+      memoRequired: n.memoRequired ?? false,
+    })),
+  });
+});
+
 // GET /api/wallet/deposit-address/:coin?network=...
+// Returns (or creates) the user's unique deposit address for this coin/network
 router.get("/wallet/deposit-address/:coin", async (req, res) => {
   const userId = requireUser(req, res);
   if (!userId) return;
-  const { coin } = req.params;
-  const network = (req.query.network as string) || coin;
-  try {
-    const row = await queryOne(
-      `SELECT coin, network, address, memo, label FROM admin_deposit_addresses
-       WHERE coin = $1 AND network = $2`,
-      [coin.toUpperCase(), network.toUpperCase()]
-    );
-    if (!row) {
-      return res.status(404).json({ error: "No deposit address configured for this coin/network" });
-    }
-    res.json(row);
-  } catch (err: any) {
-    res.status(500).json({ error: err.message });
-  }
-});
+  const coin = req.params.coin.toUpperCase();
+  const network = ((req.query.network as string) ?? "").toUpperCase();
 
-// GET /api/wallet/deposit-networks/:coin — list available networks for a coin
-router.get("/wallet/deposit-networks/:coin", async (_req, res) => {
-  const { coin } = _req.params;
+  if (!network) return res.status(400).json({ error: "network query param required" });
+
   try {
-    const rows = await query(
-      `SELECT coin, network, label FROM admin_deposit_addresses WHERE coin = $1`,
-      [coin.toUpperCase()]
+    // Look up existing address
+    let row = await queryOne<any>(
+      `SELECT user_id, coin, network, address, memo FROM user_deposit_addresses
+       WHERE user_id=$1 AND coin=$2 AND network=$3`,
+      [userId, coin, network]
     );
-    res.json({ networks: rows });
+
+    if (!row) {
+      // Generate a deterministic unique address for this user+coin+network
+      const { address, memo } = generateDepositAddress(userId, coin, network);
+      await query(
+        `INSERT INTO user_deposit_addresses (user_id, coin, network, address, memo)
+         VALUES ($1,$2,$3,$4,$5)
+         ON CONFLICT (user_id, coin, network) DO NOTHING`,
+        [userId, coin, network, address, memo ?? null]
+      );
+      row = await queryOne<any>(
+        `SELECT user_id, coin, network, address, memo FROM user_deposit_addresses
+         WHERE user_id=$1 AND coin=$2 AND network=$3`,
+        [userId, coin, network]
+      );
+    }
+
+    if (!row) return res.status(500).json({ error: "Failed to generate address" });
+
+    const cfg = COIN_NETWORKS[coin]?.find((n) => n.network === network);
+    res.json({
+      coin,
+      network,
+      label: cfg?.label ?? network,
+      address: row.address,
+      memo: row.memo ?? undefined,
+      memoRequired: cfg?.memoRequired ?? false,
+    });
   } catch (err: any) {
     res.status(500).json({ error: err.message });
   }
@@ -89,14 +122,14 @@ router.post("/wallet/withdraw", async (req, res) => {
   const userId = requireUser(req, res);
   if (!userId) return;
   const { coin, network, amount, toAddress, memo } = req.body;
-  if (!coin || !network || !amount || !toAddress) {
-    return res.status(400).json({ error: "coin, network, amount, toAddress required" });
+  if (!coin || !amount || !toAddress) {
+    return res.status(400).json({ error: "coin, amount, toAddress required" });
   }
   const amt = parseFloat(amount);
   if (isNaN(amt) || amt <= 0) return res.status(400).json({ error: "Invalid amount" });
 
   try {
-    const bal = await queryOne(
+    const bal = await queryOne<any>(
       `SELECT CAST(available AS FLOAT) as available FROM user_balances WHERE user_id=$1 AND coin=$2`,
       [userId, coin.toUpperCase()]
     );
@@ -105,17 +138,14 @@ router.post("/wallet/withdraw", async (req, res) => {
     }
     const id = randomUUID();
     await query(
-      `UPDATE user_balances SET locked = locked + $1, updated_at = NOW() WHERE user_id=$2 AND coin=$3`,
-      [amt, userId, coin.toUpperCase()]
-    );
-    await query(
-      `UPDATE user_balances SET available = available - $1, updated_at = NOW() WHERE user_id=$2 AND coin=$3`,
+      `UPDATE user_balances SET available = available - $1, locked = locked + $1, updated_at = NOW()
+       WHERE user_id=$2 AND coin=$3`,
       [amt, userId, coin.toUpperCase()]
     );
     await query(
       `INSERT INTO withdrawal_requests (id, user_id, coin, network, amount, to_address, memo, status)
        VALUES ($1,$2,$3,$4,$5,$6,$7,'pending')`,
-      [id, userId, coin.toUpperCase(), network.toUpperCase(), amt, toAddress, memo ?? null]
+      [id, userId, coin.toUpperCase(), (network ?? "").toUpperCase(), amt, toAddress, memo ?? null]
     );
     res.json({ id, status: "pending" });
   } catch (err: any) {

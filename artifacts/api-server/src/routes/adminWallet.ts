@@ -13,7 +13,21 @@ function requireAdmin(req: any, res: any): boolean {
   return true;
 }
 
-// GET /api/admin/deposit-addresses
+// GET /api/admin/user-deposit-addresses — all per-user unique addresses
+router.get("/admin/user-deposit-addresses", async (req, res) => {
+  if (!requireAdmin(req, res)) return;
+  const { coin } = req.query;
+  try {
+    const rows = coin
+      ? await query(`SELECT * FROM user_deposit_addresses WHERE coin=$1 ORDER BY created_at DESC`, [String(coin).toUpperCase()])
+      : await query(`SELECT * FROM user_deposit_addresses ORDER BY created_at DESC LIMIT 500`);
+    res.json({ addresses: rows });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// GET /api/admin/deposit-addresses — admin hot wallet addresses
 router.get("/admin/deposit-addresses", async (req, res) => {
   if (!requireAdmin(req, res)) return;
   try {

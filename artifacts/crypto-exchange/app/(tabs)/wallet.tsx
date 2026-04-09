@@ -717,9 +717,9 @@ function DepositModal({ visible, step, selectedCoin, selectedNetwork, networks, 
             {networks.length === 0 ? (
               <View style={{ alignItems: "center", paddingVertical: 40, gap: 12 }}>
                 <Feather name="alert-circle" size={40} color={colors.border} />
-                <Text style={{ fontSize: 14, fontFamily: "Inter_600SemiBold", color: colors.foreground }}>No networks available</Text>
+                <Text style={{ fontSize: 14, fontFamily: "Inter_600SemiBold", color: colors.foreground }}>Not supported yet</Text>
                 <Text style={{ fontSize: 13, fontFamily: "Inter_400Regular", color: colors.mutedForeground, textAlign: "center" }}>
-                  The admin has not set up a {selectedCoin} deposit address yet.
+                  {selectedCoin} deposits are not available yet. Please contact support.
                 </Text>
               </View>
             ) : (
@@ -759,7 +759,12 @@ function DepositModal({ visible, step, selectedCoin, selectedNetwork, networks, 
                 </View>
 
                 <View style={{ backgroundColor: colors.card, borderRadius: 14, padding: 16, gap: 12 }}>
-                  <Text style={{ fontSize: 11, fontFamily: "Inter_600SemiBold", color: colors.mutedForeground, letterSpacing: 0.6 }}>DEPOSIT ADDRESS</Text>
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                    <Text style={{ fontSize: 11, fontFamily: "Inter_600SemiBold", color: colors.mutedForeground, letterSpacing: 0.6, flex: 1 }}>YOUR UNIQUE DEPOSIT ADDRESS</Text>
+                    <View style={{ backgroundColor: "#0ECB8118", borderRadius: 6, paddingHorizontal: 8, paddingVertical: 2 }}>
+                      <Text style={{ fontSize: 10, fontFamily: "Inter_600SemiBold", color: "#0ECB81" }}>Unique to you</Text>
+                    </View>
+                  </View>
                   <View style={{ backgroundColor: colors.secondary, borderRadius: 10, padding: 14, flexDirection: "row", alignItems: "center", gap: 10 }}>
                     <Text style={{ flex: 1, fontSize: 13, fontFamily: "Inter_400Regular", color: colors.foreground }}>{address.address}</Text>
                     <TouchableOpacity onPress={copyAddress} activeOpacity={0.7}>
@@ -787,22 +792,22 @@ function DepositModal({ visible, step, selectedCoin, selectedNetwork, networks, 
                 </View>
 
                 <View style={{ backgroundColor: colors.card, borderRadius: 12, padding: 14, gap: 6 }}>
-                  <Text style={{ fontSize: 12, fontFamily: "Inter_600SemiBold", color: colors.foreground }}>After sending:</Text>
+                  <Text style={{ fontSize: 12, fontFamily: "Inter_600SemiBold", color: colors.foreground }}>How it works:</Text>
                   <Text style={{ fontSize: 12, fontFamily: "Inter_400Regular", color: colors.mutedForeground, lineHeight: 18 }}>
-                    Once you've sent {selectedCoin} to this address, your balance will be credited by the admin after confirmation. Contact support if your deposit hasn't arrived within 24 hours.
+                    This address is exclusively yours. When you send {selectedCoin} to it, our system detects the deposit and credits your account automatically. Allow 1–3 network confirmations (usually under 30 min).
                   </Text>
                 </View>
 
                 <TouchableOpacity style={[styles.confirmBtn, { backgroundColor: colors.primary }]} onPress={onDone} activeOpacity={0.85}>
-                  <Text style={[styles.confirmBtnText, { color: colors.primaryForeground }]}>I've Sent the Funds</Text>
+                  <Text style={[styles.confirmBtnText, { color: colors.primaryForeground }]}>Done</Text>
                 </TouchableOpacity>
               </>
             ) : (
               <View style={{ alignItems: "center", paddingVertical: 40, gap: 12 }}>
                 <Feather name="alert-circle" size={40} color={colors.border} />
-                <Text style={{ fontSize: 14, fontFamily: "Inter_600SemiBold", color: colors.foreground }}>Address not configured</Text>
+                <Text style={{ fontSize: 14, fontFamily: "Inter_600SemiBold", color: colors.foreground }}>Failed to load address</Text>
                 <Text style={{ fontSize: 13, fontFamily: "Inter_400Regular", color: colors.mutedForeground, textAlign: "center", paddingHorizontal: 20 }}>
-                  The admin has not set up a {selectedCoin} ({selectedNetwork}) deposit address yet. Please contact support.
+                  Could not retrieve your {selectedCoin} deposit address. Please try again or contact support.
                 </Text>
               </View>
             )}
