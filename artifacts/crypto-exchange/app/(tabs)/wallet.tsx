@@ -96,7 +96,6 @@ export default function WalletScreen() {
   const [hideBalance, setHideBalance] = useState(false);
   const [showDeposit, setShowDeposit] = useState(false);
   const [showWithdraw, setShowWithdraw] = useState(false);
-  const [assetSearch, setAssetSearch] = useState("");
 
   const COIN_COLORS: Record<string, string> = {
     BTC: "#F7931A", ETH: "#627EEA", BNB: "#F0B90B", USDT: "#26A17B", USDC: "#2775CA",
@@ -164,13 +163,7 @@ export default function WalletScreen() {
   });
   const dexSource = [...enrichedDex].filter((c) => c.balance > 0).sort((a, b) => b.usdValue - a.usdValue);
 
-  const rawBalances = activeTab === "CEX" ? cexSource : dexSource;
-  const balances = assetSearch.trim()
-    ? rawBalances.filter((c) =>
-        c.symbol.toLowerCase().includes(assetSearch.toLowerCase()) ||
-        (c.name ?? "").toLowerCase().includes(assetSearch.toLowerCase())
-      )
-    : rawBalances;
+  const balances = activeTab === "CEX" ? cexSource : dexSource;
 
   const totalUsd = activeTab === "CEX" ? liveCexTotal : liveDexTotal;
 
@@ -383,35 +376,12 @@ export default function WalletScreen() {
             </View>
           )}
 
-          {/* Asset Search */}
-          <View style={[styles.searchBar, { backgroundColor: colors.card, borderColor: colors.border, marginHorizontal: 16, marginBottom: 4 }]}>
-            <Feather name="search" size={15} color={colors.mutedForeground} />
-            <TextInput
-              style={[styles.searchInput, { color: colors.foreground }]}
-              placeholder="Search currency…"
-              placeholderTextColor={colors.mutedForeground}
-              value={assetSearch}
-              onChangeText={setAssetSearch}
-              autoCapitalize="none"
-              autoCorrect={false}
-              clearButtonMode="while-editing"
-            />
-            {assetSearch.length > 0 && (
-              <TouchableOpacity onPress={() => setAssetSearch("")}>
-                <Feather name="x-circle" size={15} color={colors.mutedForeground} />
-              </TouchableOpacity>
-            )}
-          </View>
-
           <View style={styles.sectionHeader}>
             <Text style={[styles.sectionTitle, { color: colors.mutedForeground }]}>
               {activeTab === "CEX"
-                ? `ASSETS · ${cexSource.filter(c => c.balance > 0).length > 0 ? `${cexSource.filter(c => c.balance > 0).length} funded` : assetSearch ? `${balances.length}` : `${cexSource.length} supported`}`
+                ? `ASSETS · ${cexSource.filter(c => c.balance > 0).length > 0 ? `${cexSource.filter(c => c.balance > 0).length} funded` : `${cexSource.length} supported`}`
                 : `TOKENS · ${dexSource.length}`}
             </Text>
-            <TouchableOpacity>
-              <Text style={[styles.sectionAction, { color: colors.primary }]}>Manage</Text>
-            </TouchableOpacity>
           </View>
 
           {activeTab === "CEX" && walletLoading && userBalances.length === 0 ? (
@@ -436,15 +406,7 @@ export default function WalletScreen() {
                 <Text style={[styles.emptyBtnText, { color: colors.primaryForeground }]}>Sign In / Register</Text>
               </TouchableOpacity>
             </View>
-          ) : balances.length === 0 ? (
-            <View style={styles.emptyState}>
-              <View style={{ width: 72, height: 72, borderRadius: 36, backgroundColor: colors.card, alignItems: "center", justifyContent: "center", marginBottom: 8 }}>
-                <Feather name="search" size={32} color={colors.mutedForeground} />
-              </View>
-              <Text style={[styles.emptyTitle, { color: colors.foreground }]}>No results</Text>
-              <Text style={[styles.emptyText, { color: colors.mutedForeground }]}>No currency matches "{assetSearch}"</Text>
-            </View>
-          ) : activeTab === "DEX" && dexSource.length === 0 && !assetSearch ? (
+          ) : activeTab === "DEX" && dexSource.length === 0 ? (
             <View style={styles.emptyState}>
               <View style={{ width: 72, height: 72, borderRadius: 36, backgroundColor: colors.card, alignItems: "center", justifyContent: "center", marginBottom: 8 }}>
                 <Feather name="database" size={32} color={colors.mutedForeground} />
