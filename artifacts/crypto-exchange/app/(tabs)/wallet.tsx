@@ -988,6 +988,7 @@ function DepositModal({ visible, coins, onClose, defaultCoin }: { visible: boole
   };
 
   const coinColor = DEP_COLORS[selectedCoin] ?? "#848E9C";
+  const netMeta = selectedNetwork ? NETWORK_META[selectedNetwork.network] : null;
 
   const copyAddr = async () => {
     if (!address?.address) return;
@@ -1005,119 +1006,245 @@ function DepositModal({ visible, coins, onClose, defaultCoin }: { visible: boole
     setTimeout(() => setCopiedMemo(false), 2500);
   };
 
-  const title = step === "coin" ? "Deposit Crypto" : `Deposit ${selectedCoin}`;
-  const netMeta = selectedNetwork ? NETWORK_META[selectedNetwork.network] : null;
+  const stepTitle = step === "coin" ? "Deposit Crypto" : step === "network" ? `Select Network` : `Deposit ${selectedCoin}`;
 
   return (
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={handleBack}>
-      <View style={[styles.transferContainer, { backgroundColor: colors.background, paddingBottom: insets.bottom + 20 }]}>
-        <View style={[styles.transferHeader, { borderBottomColor: colors.border }]}>
-          <TouchableOpacity onPress={handleBack}>
-            <Feather name={step === "coin" ? "x" : "arrow-left"} size={22} color={colors.foreground} />
+      <View style={{ flex: 1, backgroundColor: colors.background }}>
+
+        {/* Header */}
+        <View style={[styles.transferHeader, { borderBottomColor: colors.border, paddingTop: 8 }]}>
+          <TouchableOpacity onPress={handleBack} style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: colors.secondary, alignItems: "center", justifyContent: "center" }}>
+            <Feather name={step === "coin" ? "x" : "arrow-left"} size={18} color={colors.foreground} />
           </TouchableOpacity>
-          <Text style={[styles.transferTitle, { color: colors.foreground }]}>{title}</Text>
-          <View style={{ width: 22 }} />
+          <View style={{ alignItems: "center", gap: 2 }}>
+            <Text style={[styles.transferTitle, { color: colors.foreground }]}>{stepTitle}</Text>
+            {step !== "coin" && selectedCoin ? (
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
+                <View style={{ width: 7, height: 7, borderRadius: 3.5, backgroundColor: coinColor }} />
+                <Text style={{ fontSize: 11, fontFamily: "Inter_600SemiBold", color: colors.mutedForeground }}>{COIN_NAMES_MAP[selectedCoin] ?? selectedCoin}</Text>
+              </View>
+            ) : null}
+          </View>
+          <View style={{ width: 40 }} />
         </View>
 
+        {/* Step indicators */}
+        {step !== "coin" && (
+          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, paddingVertical: 10, backgroundColor: colors.background }}>
+            {(["coin", "network", "address"] as const).map((s, i) => {
+              const done = (s === "coin" && (step === "network" || step === "address")) || (s === "network" && step === "address");
+              const active = s === step;
+              return (
+                <React.Fragment key={s}>
+                  {i > 0 && <View style={{ width: 24, height: 1.5, backgroundColor: done ? coinColor : colors.border }} />}
+                  <View style={{ width: 24, height: 24, borderRadius: 12, backgroundColor: done ? coinColor : active ? coinColor + "25" : colors.secondary, borderWidth: active ? 2 : 0, borderColor: coinColor, alignItems: "center", justifyContent: "center" }}>
+                    {done
+                      ? <Feather name="check" size={12} color="#000" />
+                      : <Text style={{ fontSize: 10, fontFamily: "Inter_700Bold", color: active ? coinColor : colors.mutedForeground }}>{i + 1}</Text>
+                    }
+                  </View>
+                </React.Fragment>
+              );
+            })}
+          </View>
+        )}
+
         {loading ? (
-          <View style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: 16 }}>
-            <ActivityIndicator size="large" color={colors.primary} />
-            <Text style={{ fontSize: 13, fontFamily: "Inter_400Regular", color: colors.mutedForeground }}>Loading…</Text>
+          <View style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: 20 }}>
+            <View style={{ width: 64, height: 64, borderRadius: 32, backgroundColor: coinColor + "18", alignItems: "center", justifyContent: "center" }}>
+              <ActivityIndicator size="large" color={coinColor} />
+            </View>
+            <View style={{ alignItems: "center", gap: 6 }}>
+              <Text style={{ fontSize: 15, fontFamily: "Inter_600SemiBold", color: colors.foreground }}>Generating address…</Text>
+              <Text style={{ fontSize: 12, fontFamily: "Inter_400Regular", color: colors.mutedForeground }}>Creating your unique {selectedCoin} address</Text>
+            </View>
           </View>
         ) : step === "coin" ? (
           <CoinSelectList coins={coins} onSelect={handleSelectCoin} />
         ) : step === "network" ? (
           <NetworkSelectList networks={networks} coin={selectedCoin} mode="deposit" onSelect={handleSelectNetwork} />
         ) : (
-          <ScrollView contentContainerStyle={{ padding: 20, gap: 18, alignItems: "center" }} showsVerticalScrollIndicator={false}>
-            {/* QR Code */}
-            {address?.address ? (
-              <View style={{ backgroundColor: "#fff", padding: 18, borderRadius: 20, borderWidth: 3, borderColor: coinColor + "50", alignItems: "center", gap: 12, shadowColor: "#000", shadowOpacity: 0.08, shadowRadius: 12, shadowOffset: { width: 0, height: 4 }, elevation: 4 }}>
-                <QRCode value={address.address} size={190} color="#000" backgroundColor="#fff" />
-                <View style={{ flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: coinColor + "18", paddingHorizontal: 14, paddingVertical: 6, borderRadius: 20 }}>
+          <ScrollView
+            contentContainerStyle={{ paddingBottom: insets.bottom + 24 }}
+            showsVerticalScrollIndicator={false}
+          >
+            {/* Coin + Network banner */}
+            <View style={{ backgroundColor: coinColor + "10", borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: coinColor + "30", paddingHorizontal: 20, paddingVertical: 14, flexDirection: "row", alignItems: "center", gap: 12 }}>
+              <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: coinColor + "22", alignItems: "center", justifyContent: "center" }}>
+                <Text style={{ fontSize: 14, fontFamily: "Inter_700Bold", color: coinColor }}>{selectedCoin.slice(0,3)}</Text>
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontSize: 15, fontFamily: "Inter_700Bold", color: colors.foreground }}>{selectedCoin} Deposit</Text>
+                <Text style={{ fontSize: 12, fontFamily: "Inter_400Regular", color: colors.mutedForeground }}>{COIN_NAMES_MAP[selectedCoin]} · {selectedNetwork?.label ?? selectedNetwork?.network}</Text>
+              </View>
+              <View style={{ backgroundColor: "#0ECB8115", borderWidth: 1, borderColor: "#0ECB8130", borderRadius: 10, paddingHorizontal: 10, paddingVertical: 5, flexDirection: "row", alignItems: "center", gap: 5 }}>
+                <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: "#0ECB81" }} />
+                <Text style={{ fontSize: 10, fontFamily: "Inter_700Bold", color: "#0ECB81" }}>UNIQUE</Text>
+              </View>
+            </View>
+
+            {/* QR Code card */}
+            <View style={{ alignItems: "center", paddingVertical: 28, paddingHorizontal: 24 }}>
+              <View style={{
+                backgroundColor: "#FFFFFF",
+                borderRadius: 24,
+                padding: 20,
+                alignItems: "center",
+                gap: 0,
+                shadowColor: coinColor,
+                shadowOpacity: 0.25,
+                shadowRadius: 20,
+                shadowOffset: { width: 0, height: 6 },
+                elevation: 8,
+              }}>
+                {address?.address ? (
+                  <QRCode value={address.address} size={200} color="#000" backgroundColor="#fff" />
+                ) : (
+                  <View style={{ width: 200, height: 200, alignItems: "center", justifyContent: "center" }}>
+                    <Feather name="alert-circle" size={40} color="#999" />
+                  </View>
+                )}
+                {/* Network tag at bottom of QR */}
+                <View style={{ marginTop: 14, flexDirection: "row", alignItems: "center", gap: 7, backgroundColor: coinColor + "15", paddingHorizontal: 16, paddingVertical: 7, borderRadius: 20 }}>
                   <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: coinColor }} />
-                  <Text style={{ fontSize: 12, fontFamily: "Inter_700Bold", color: coinColor, letterSpacing: 0.3 }}>{selectedNetwork?.label ?? selectedNetwork?.network}</Text>
+                  <Text style={{ fontSize: 12, fontFamily: "Inter_700Bold", color: coinColor, letterSpacing: 0.2 }}>
+                    {selectedNetwork?.label ?? selectedNetwork?.network}
+                  </Text>
                 </View>
               </View>
-            ) : null}
+            </View>
 
-            <View style={{ width: "100%", gap: 12 }}>
+            <View style={{ paddingHorizontal: 20, gap: 14 }}>
               {/* Warning */}
-              <View style={{ backgroundColor: "#F0B90B12", borderRadius: 12, padding: 14, flexDirection: "row", gap: 10 }}>
-                <Feather name="alert-triangle" size={15} color="#F0B90B" style={{ marginTop: 1 }} />
-                <Text style={{ flex: 1, fontSize: 12, fontFamily: "Inter_400Regular", color: "#F0B90B", lineHeight: 18 }}>
-                  Only send <Text style={{ fontFamily: "Inter_700Bold" }}>{selectedCoin}</Text> on the <Text style={{ fontFamily: "Inter_700Bold" }}>{selectedNetwork?.label ?? selectedNetwork?.network}</Text> network. Wrong asset or network = permanent loss.
+              <View style={{ backgroundColor: "#F0B90B0E", borderRadius: 14, padding: 14, flexDirection: "row", gap: 10, borderWidth: 1, borderColor: "#F0B90B25" }}>
+                <View style={{ width: 28, height: 28, borderRadius: 8, backgroundColor: "#F0B90B18", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+                  <Feather name="alert-triangle" size={14} color="#F0B90B" />
+                </View>
+                <Text style={{ flex: 1, fontSize: 12, fontFamily: "Inter_400Regular", color: "#D4A017", lineHeight: 19 }}>
+                  Only send{" "}
+                  <Text style={{ fontFamily: "Inter_700Bold", color: "#F0B90B" }}>{selectedCoin}</Text>
+                  {" "}on the{" "}
+                  <Text style={{ fontFamily: "Inter_700Bold", color: "#F0B90B" }}>{selectedNetwork?.label ?? selectedNetwork?.network}</Text>
+                  {" "}network. Sending another asset or using the wrong network will result in{" "}
+                  <Text style={{ fontFamily: "Inter_700Bold" }}>permanent loss of funds.</Text>
                 </Text>
               </View>
 
               {/* Address card */}
-              <View style={{ backgroundColor: colors.card, borderRadius: 16, padding: 18, gap: 14 }}>
-                <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-                  <Text style={{ fontSize: 11, fontFamily: "Inter_600SemiBold", color: colors.mutedForeground, letterSpacing: 0.8 }}>ADDRESS</Text>
-                  <View style={{ backgroundColor: "#0ECB8118", borderRadius: 8, paddingHorizontal: 10, paddingVertical: 3 }}>
+              <View style={{ backgroundColor: colors.card, borderRadius: 18, overflow: "hidden", borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border }}>
+                <View style={{ paddingHorizontal: 16, paddingTop: 14, paddingBottom: 10, flexDirection: "row", justifyContent: "space-between", alignItems: "center", borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border }}>
+                  <Text style={{ fontSize: 11, fontFamily: "Inter_700Bold", color: colors.mutedForeground, letterSpacing: 1 }}>DEPOSIT ADDRESS</Text>
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: "#0ECB8112", borderRadius: 8, paddingHorizontal: 8, paddingVertical: 3 }}>
+                    <Feather name="shield" size={10} color="#0ECB81" />
                     <Text style={{ fontSize: 10, fontFamily: "Inter_700Bold", color: "#0ECB81" }}>Unique to you</Text>
                   </View>
                 </View>
-                <View style={{ backgroundColor: colors.secondary, borderRadius: 12, padding: 14, flexDirection: "row", alignItems: "center", gap: 10 }}>
-                  <Text style={{ flex: 1, fontSize: 12, fontFamily: "Inter_400Regular", color: colors.foreground, lineHeight: 20 }} selectable>{address?.address ?? "—"}</Text>
-                  <TouchableOpacity onPress={copyAddr} activeOpacity={0.7} style={{ padding: 6, backgroundColor: copiedAddr ? "#0ECB8118" : colors.border + "40", borderRadius: 8 }}>
-                    <Feather name={copiedAddr ? "check" : "copy"} size={17} color={copiedAddr ? "#0ECB81" : colors.primary} />
+                <View style={{ padding: 16, gap: 10 }}>
+                  <Text
+                    style={{ fontSize: 13, fontFamily: "Inter_400Regular", color: colors.foreground, lineHeight: 22, letterSpacing: 0.3 }}
+                    selectable
+                  >
+                    {address?.address ?? "—"}
+                  </Text>
+                  <TouchableOpacity
+                    onPress={copyAddr}
+                    activeOpacity={0.75}
+                    style={{
+                      flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8,
+                      backgroundColor: copiedAddr ? "#0ECB8118" : colors.secondary,
+                      borderRadius: 12, paddingVertical: 12,
+                      borderWidth: 1, borderColor: copiedAddr ? "#0ECB8140" : colors.border,
+                    }}
+                  >
+                    <Feather name={copiedAddr ? "check" : "copy"} size={15} color={copiedAddr ? "#0ECB81" : colors.primary} />
+                    <Text style={{ fontSize: 14, fontFamily: "Inter_600SemiBold", color: copiedAddr ? "#0ECB81" : colors.primary }}>
+                      {copiedAddr ? "Copied!" : "Copy Address"}
+                    </Text>
                   </TouchableOpacity>
                 </View>
-
-                {address?.memo ? (
-                  <>
-                    <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-                      <Text style={{ fontSize: 11, fontFamily: "Inter_600SemiBold", color: colors.mutedForeground, letterSpacing: 0.8, flex: 1 }}>MEMO / TAG</Text>
-                      <View style={{ backgroundColor: "#FF4B4B18", borderRadius: 8, paddingHorizontal: 10, paddingVertical: 3 }}>
-                        <Text style={{ fontSize: 10, fontFamily: "Inter_700Bold", color: "#FF4B4B" }}>REQUIRED</Text>
-                      </View>
-                    </View>
-                    <View style={{ backgroundColor: colors.secondary, borderRadius: 12, padding: 14, flexDirection: "row", alignItems: "center", gap: 10 }}>
-                      <Text style={{ flex: 1, fontSize: 18, fontFamily: "Inter_700Bold", color: "#F0B90B", letterSpacing: 2 }} selectable>{address.memo}</Text>
-                      <TouchableOpacity onPress={copyMemo} activeOpacity={0.7} style={{ padding: 6, backgroundColor: copiedMemo ? "#0ECB8118" : colors.border + "40", borderRadius: 8 }}>
-                        <Feather name={copiedMemo ? "check" : "copy"} size={17} color={copiedMemo ? "#0ECB81" : colors.primary} />
-                      </TouchableOpacity>
-                    </View>
-                    <View style={{ backgroundColor: "#FF4B4B12", borderRadius: 10, padding: 10, flexDirection: "row", gap: 8 }}>
-                      <Feather name="alert-circle" size={13} color="#FF4B4B" style={{ marginTop: 1 }} />
-                      <Text style={{ flex: 1, fontSize: 11, fontFamily: "Inter_400Regular", color: "#FF4B4B", lineHeight: 16 }}>
-                        Memo is required. Deposits without memo cannot be recovered.
-                      </Text>
-                    </View>
-                  </>
-                ) : null}
               </View>
 
-              {/* Network info */}
-              {netMeta && (
-                <View style={{ backgroundColor: colors.card, borderRadius: 16, padding: 18, gap: 12 }}>
-                  <Text style={{ fontSize: 12, fontFamily: "Inter_700Bold", color: colors.foreground }}>Deposit Info</Text>
-                  {[
-                    { label: "Expected Arrival", value: netMeta.arrival },
-                    { label: "Required Confirmations", value: netMeta.confirms },
-                    { label: "Minimum Deposit", value: netMeta.minDeposit },
-                  ].map(row => (
-                    <View key={row.label} style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-                      <Text style={{ fontSize: 12, fontFamily: "Inter_400Regular", color: colors.mutedForeground }}>{row.label}</Text>
-                      <Text style={{ fontSize: 12, fontFamily: "Inter_600SemiBold", color: colors.foreground }}>{row.value}</Text>
+              {/* Memo card */}
+              {address?.memo ? (
+                <View style={{ backgroundColor: colors.card, borderRadius: 18, overflow: "hidden", borderWidth: 1, borderColor: "#FF4B4B35" }}>
+                  <View style={{ paddingHorizontal: 16, paddingTop: 14, paddingBottom: 10, flexDirection: "row", justifyContent: "space-between", alignItems: "center", borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: "#FF4B4B20", backgroundColor: "#FF4B4B08" }}>
+                    <Text style={{ fontSize: 11, fontFamily: "Inter_700Bold", color: colors.mutedForeground, letterSpacing: 1 }}>MEMO / TAG</Text>
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: "#FF4B4B15", borderRadius: 8, paddingHorizontal: 8, paddingVertical: 3 }}>
+                      <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: "#FF4B4B" }} />
+                      <Text style={{ fontSize: 10, fontFamily: "Inter_700Bold", color: "#FF4B4B" }}>REQUIRED</Text>
                     </View>
-                  ))}
+                  </View>
+                  <View style={{ padding: 16, gap: 10 }}>
+                    <View style={{ backgroundColor: "#FF4B4B08", borderRadius: 12, padding: 14, alignItems: "center" }}>
+                      <Text style={{ fontSize: 28, fontFamily: "Inter_700Bold", color: "#F0B90B", letterSpacing: 4 }} selectable>{address.memo}</Text>
+                    </View>
+                    <TouchableOpacity
+                      onPress={copyMemo}
+                      activeOpacity={0.75}
+                      style={{
+                        flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8,
+                        backgroundColor: copiedMemo ? "#0ECB8118" : "#FF4B4B10",
+                        borderRadius: 12, paddingVertical: 12,
+                        borderWidth: 1, borderColor: copiedMemo ? "#0ECB8140" : "#FF4B4B30",
+                      }}
+                    >
+                      <Feather name={copiedMemo ? "check" : "copy"} size={15} color={copiedMemo ? "#0ECB81" : "#FF4B4B"} />
+                      <Text style={{ fontSize: 14, fontFamily: "Inter_600SemiBold", color: copiedMemo ? "#0ECB81" : "#FF4B4B" }}>
+                        {copiedMemo ? "Copied!" : "Copy Memo"}
+                      </Text>
+                    </TouchableOpacity>
+                    <View style={{ flexDirection: "row", gap: 8, backgroundColor: "#FF4B4B0A", borderRadius: 10, padding: 10 }}>
+                      <Feather name="alert-circle" size={13} color="#FF4B4B" style={{ marginTop: 1 }} />
+                      <Text style={{ flex: 1, fontSize: 11, fontFamily: "Inter_400Regular", color: "#FF4B4B", lineHeight: 17 }}>
+                        You must include this memo with your deposit. Transactions without the correct memo cannot be recovered.
+                      </Text>
+                    </View>
+                  </View>
+                </View>
+              ) : null}
+
+              {/* Deposit info pills */}
+              {netMeta && (
+                <View style={{ backgroundColor: colors.card, borderRadius: 18, padding: 16, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border }}>
+                  <Text style={{ fontSize: 11, fontFamily: "Inter_700Bold", color: colors.mutedForeground, letterSpacing: 1, marginBottom: 12 }}>DEPOSIT DETAILS</Text>
+                  <View style={{ flexDirection: "row", gap: 8 }}>
+                    <View style={{ flex: 1, backgroundColor: colors.secondary, borderRadius: 12, padding: 12, alignItems: "center", gap: 5 }}>
+                      <Feather name="clock" size={16} color={coinColor} />
+                      <Text style={{ fontSize: 11, fontFamily: "Inter_600SemiBold", color: colors.foreground }}>{netMeta.arrival}</Text>
+                      <Text style={{ fontSize: 10, fontFamily: "Inter_400Regular", color: colors.mutedForeground }}>Arrival</Text>
+                    </View>
+                    <View style={{ flex: 1, backgroundColor: colors.secondary, borderRadius: 12, padding: 12, alignItems: "center", gap: 5 }}>
+                      <Feather name="check-circle" size={16} color="#0ECB81" />
+                      <Text style={{ fontSize: 11, fontFamily: "Inter_600SemiBold", color: colors.foreground }}>{netMeta.confirms.split(" ")[0]}</Text>
+                      <Text style={{ fontSize: 10, fontFamily: "Inter_400Regular", color: colors.mutedForeground }}>Confirms</Text>
+                    </View>
+                    <View style={{ flex: 1, backgroundColor: colors.secondary, borderRadius: 12, padding: 12, alignItems: "center", gap: 5 }}>
+                      <Feather name="arrow-down" size={16} color="#628EEA" />
+                      <Text style={{ fontSize: 11, fontFamily: "Inter_600SemiBold", color: colors.foreground }}>{netMeta.minDeposit.split(" ")[0]}</Text>
+                      <Text style={{ fontSize: 10, fontFamily: "Inter_400Regular", color: colors.mutedForeground }}>Min. Deposit</Text>
+                    </View>
+                  </View>
                 </View>
               )}
 
-              {/* Share / Done */}
-              <View style={{ flexDirection: "row", gap: 12 }}>
+              {/* Action buttons */}
+              <View style={{ flexDirection: "row", gap: 12, marginTop: 4 }}>
                 <TouchableOpacity
-                  style={[styles.confirmBtn, { flex: 1, backgroundColor: colors.secondary, borderWidth: 1, borderColor: colors.border }]}
+                  style={{ flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, paddingVertical: 16, backgroundColor: colors.secondary, borderRadius: 16, borderWidth: 1, borderColor: colors.border }}
                   onPress={() => address?.address && Share.share({ message: `My ${selectedCoin} deposit address (${selectedNetwork?.label ?? selectedNetwork?.network}):\n${address.address}${address.memo ? `\nMemo: ${address.memo}` : ""}` })}
                   activeOpacity={0.8}
                 >
-                  <Feather name="share-2" size={15} color={colors.foreground} />
-                  <Text style={[styles.confirmBtnText, { color: colors.foreground }]}>Share</Text>
+                  <Feather name="share-2" size={16} color={colors.foreground} />
+                  <Text style={{ fontSize: 15, fontFamily: "Inter_600SemiBold", color: colors.foreground }}>Share</Text>
                 </TouchableOpacity>
-                <TouchableOpacity style={[styles.confirmBtn, { flex: 1, backgroundColor: colors.primary }]} onPress={handleClose} activeOpacity={0.85}>
-                  <Text style={[styles.confirmBtnText, { color: colors.primaryForeground }]}>Done</Text>
+                <TouchableOpacity
+                  style={{ flex: 2, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, paddingVertical: 16, backgroundColor: coinColor, borderRadius: 16 }}
+                  onPress={handleClose}
+                  activeOpacity={0.85}
+                >
+                  <Feather name="check" size={16} color="#000" />
+                  <Text style={{ fontSize: 15, fontFamily: "Inter_700Bold", color: "#000" }}>Done</Text>
                 </TouchableOpacity>
               </View>
             </View>
