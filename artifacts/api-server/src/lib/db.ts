@@ -101,6 +101,46 @@ export async function initP2P() {
   `);
 }
 
+export async function initNotifications() {
+  await query(`
+    CREATE TABLE IF NOT EXISTS notifications (
+      id SERIAL PRIMARY KEY,
+      title VARCHAR(255) NOT NULL,
+      body TEXT NOT NULL,
+      type VARCHAR(30) NOT NULL DEFAULT 'system',
+      icon VARCHAR(50),
+      is_active BOOLEAN NOT NULL DEFAULT true,
+      created_at TIMESTAMPTZ DEFAULT NOW()
+    )
+  `);
+  await query(`
+    CREATE TABLE IF NOT EXISTS notification_reads (
+      notification_id INTEGER REFERENCES notifications(id) ON DELETE CASCADE,
+      user_id VARCHAR(255) NOT NULL,
+      read_at TIMESTAMPTZ DEFAULT NOW(),
+      PRIMARY KEY (notification_id, user_id)
+    )
+  `);
+  await query(`
+    CREATE TABLE IF NOT EXISTS notification_dismissals (
+      notification_id INTEGER REFERENCES notifications(id) ON DELETE CASCADE,
+      user_id VARCHAR(255) NOT NULL,
+      dismissed_at TIMESTAMPTZ DEFAULT NOW(),
+      PRIMARY KEY (notification_id, user_id)
+    )
+  `);
+  const existing = await query(`SELECT COUNT(*) as cnt FROM notifications`);
+  if (parseInt(existing[0]?.cnt ?? "0") === 0) {
+    await query(`
+      INSERT INTO notifications (title, body, type, icon) VALUES
+      ('Welcome to CryptoX!', 'Your account is set up and ready. Start trading with live market data.', 'system', 'star'),
+      ('BTC all-time high approaching', 'Bitcoin is up +4.1% today and nearing key resistance at $75,000.', 'price', 'trending-up'),
+      ('Staking rewards accruing', 'Your ETH staking position is earning 4.2% APY. Rewards update daily.', 'staking', 'percent'),
+      ('New earn products available', 'INJ High Yield Staking at 22.5% APY is now live. Subscribe today.', 'promo', 'gift')
+    `);
+  }
+}
+
 export async function initTradableCoins() {
   await query(`
     CREATE TABLE IF NOT EXISTS tradable_coins (

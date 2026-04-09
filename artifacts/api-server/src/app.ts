@@ -3,10 +3,11 @@ import cors from "cors";
 import pinoHttp from "pino-http";
 import router from "./routes";
 import { logger } from "./lib/logger";
-import { initTradableCoins, initP2P } from "./lib/db";
+import { initTradableCoins, initP2P, initNotifications } from "./lib/db";
 
 initTradableCoins().catch((e) => logger.error(e, "initTradableCoins failed"));
 initP2P().catch((e) => logger.error(e, "initP2P failed"));
+initNotifications().catch((e) => logger.error(e, "initNotifications failed"));
 
 const app: Express = express();
 
