@@ -4,6 +4,7 @@ import pricesRouter from "./prices";
 import earnRouter from "./earn";
 import orderbookRouter from "./orderbook";
 import supportRouter from "./support";
+import klinesRouter from "./klines";
 
 const router: IRouter = Router();
 
@@ -12,5 +13,6 @@ router.use(pricesRouter);
 router.use(earnRouter);
 router.use(orderbookRouter);
 router.use(supportRouter);
+router.use(klinesRouter);
 
 export default router;
