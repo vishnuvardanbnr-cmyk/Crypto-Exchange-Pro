@@ -24,6 +24,7 @@ import { useAuth } from "@/context/AuthContext";
 import { useNotifications } from "@/context/NotificationsContext";
 import CoinLogo from "@/components/CoinLogo";
 import CreateDexWallet from "@/components/CreateDexWallet";
+import DeFiWalletDashboard from "@/components/DeFiWalletDashboard";
 import { useUserWallet } from "@/context/UserWalletContext";
 import type { DepositNetwork, DepositAddress, TxHistoryItem } from "@/context/UserWalletContext";
 import * as Clipboard from "expo-clipboard";
@@ -253,6 +254,8 @@ export default function WalletScreen() {
         <ScrollView showsVerticalScrollIndicator={false}>
           <CreateDexWallet />
         </ScrollView>
+      ) : activeTab === "DEX" ? (
+        <DeFiWalletDashboard />
       ) : (
         <ScrollView ref={scrollRef} contentContainerStyle={{ paddingBottom: 100 }} showsVerticalScrollIndicator={false}>
           {/* Balance Card */}
@@ -260,38 +263,31 @@ export default function WalletScreen() {
             <View style={styles.balanceCardTop}>
               <View>
                 <Text style={[styles.balanceLabel, { color: colors.mutedForeground }]}>
-                  {activeTab === "CEX" ? "Exchange Balance" : "DeFi Wallet Balance"}
+                  Exchange Balance
                 </Text>
                 <View style={styles.balanceRow}>
-                  {activeTab === "CEX" && walletLoading ? (
+                  {walletLoading ? (
                     <ActivityIndicator color={colors.primary} size="small" style={{ marginTop: 4 }} />
                   ) : (
                     <Text style={[styles.balanceValue, { color: colors.foreground }]}>
-                      {hideBalance ? "••••••" : !user && activeTab === "CEX" ? "$0.00" : `$${totalUsd.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
+                      {hideBalance ? "••••••" : !user ? "$0.00" : `$${totalUsd.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`}
                     </Text>
                   )}
                   <TouchableOpacity onPress={() => setHideBalance(!hideBalance)} style={{ marginLeft: 8 }}>
                     <Feather name={hideBalance ? "eye-off" : "eye"} size={16} color={colors.mutedForeground} />
                   </TouchableOpacity>
                 </View>
-                {!hideBalance && activeTab === "CEX" && !user && (
+                {!hideBalance && !user && (
                   <Text style={{ fontSize: 12, fontFamily: "Inter_400Regular", color: colors.mutedForeground, marginTop: 4 }}>
                     Sign in to view your balance
                   </Text>
                 )}
               </View>
               <View style={{ alignItems: "flex-end", gap: 6 }}>
-                {activeTab === "CEX" ? (
-                  <View style={[styles.walletTypeBadge, { backgroundColor: colors.primary + "20" }]}>
-                    <Feather name="server" size={13} color={colors.primary} />
-                    <Text style={[styles.walletTypeText, { color: colors.primary }]}>Custodial</Text>
-                  </View>
-                ) : (
-                  <View style={[styles.walletTypeBadge, { backgroundColor: colors.success + "20" }]}>
-                    <Feather name="shield" size={14} color={colors.success} />
-                    <Text style={[styles.walletTypeText, { color: colors.success }]}>Self-Custody</Text>
-                  </View>
-                )}
+                <View style={[styles.walletTypeBadge, { backgroundColor: colors.primary + "20" }]}>
+                  <Feather name="server" size={13} color={colors.primary} />
+                  <Text style={[styles.walletTypeText, { color: colors.primary }]}>Custodial</Text>
+                </View>
                 <View style={[styles.liveBadge, { backgroundColor: connected ? "#00C08718" : colors.secondary }]}>
                   <View style={[styles.liveDotSmall, { backgroundColor: connected ? "#00C087" : "#888" }]} />
                   <Text style={[styles.liveBadgeText, { color: connected ? "#00C087" : colors.mutedForeground }]}>
@@ -301,34 +297,12 @@ export default function WalletScreen() {
               </View>
             </View>
 
-            {activeTab === "CEX" ? (
-              <View style={styles.actionRow}>
-                <ActionButton icon="arrow-down-circle" label="Deposit" color={colors.success} onPress={() => setShowDeposit(true)} />
-                <ActionButton icon="arrow-up-circle" label="Withdraw" color={colors.primary} onPress={() => setShowWithdraw(true)} />
-                <ActionButton icon="send" label="Transfer" color={colors.foreground} onPress={() => setShowTransfer(true)} />
-                <ActionButton icon="repeat" label="Convert" color={colors.mutedForeground} onPress={() => Alert.alert("Convert", "Use the Swap tab to convert between assets instantly.")} />
-              </View>
-            ) : (
-              <View style={{ gap: 10 }}>
-                <View style={[styles.addressRow, { backgroundColor: colors.background + "80" }]}>
-                  <Feather name="link" size={13} color={colors.mutedForeground} />
-                  <Text style={[styles.addressText, { color: colors.foreground }]} numberOfLines={1}>{dexAddress}</Text>
-                  <TouchableOpacity onPress={() => Haptics.selectionAsync()}>
-                    <Feather name="copy" size={13} color={colors.primary} />
-                  </TouchableOpacity>
-                </View>
-                <View style={styles.dexBtnRow}>
-                  <TouchableOpacity style={[styles.dexBtn, { backgroundColor: colors.primary }]} onPress={() => setShowTransfer(true)} activeOpacity={0.85}>
-                    <Feather name="arrow-down" size={14} color={colors.primaryForeground} />
-                    <Text style={[styles.dexBtnText, { color: colors.primaryForeground }]}>Move from Exchange</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity style={[styles.dexBtn, { backgroundColor: colors.secondary, borderWidth: 1, borderColor: colors.border }]} onPress={() => setShowSeed(true)} activeOpacity={0.85}>
-                    <Feather name="key" size={14} color={colors.mutedForeground} />
-                    <Text style={[styles.dexBtnText, { color: colors.mutedForeground }]}>Backup Seed</Text>
-                  </TouchableOpacity>
-                </View>
-              </View>
-            )}
+            <View style={styles.actionRow}>
+              <ActionButton icon="arrow-down-circle" label="Deposit" color={colors.success} onPress={() => setShowDeposit(true)} />
+              <ActionButton icon="arrow-up-circle" label="Withdraw" color={colors.primary} onPress={() => setShowWithdraw(true)} />
+              <ActionButton icon="send" label="Transfer" color={colors.foreground} onPress={() => setShowTransfer(true)} />
+              <ActionButton icon="repeat" label="Convert" color={colors.mutedForeground} onPress={() => Alert.alert("Convert", "Use the Swap tab to convert between assets instantly.")} />
+            </View>
           </View>
 
           {/* P2P Trading Banner */}
@@ -358,9 +332,7 @@ export default function WalletScreen() {
 
           <View style={styles.sectionHeader}>
             <Text style={[styles.sectionTitle, { color: colors.mutedForeground }]}>
-              {activeTab === "CEX"
-                ? `ASSETS · ${assetSearch.trim() ? `${balances.length} result${balances.length !== 1 ? "s" : ""}` : cexSource.filter(c => c.balance > 0).length > 0 ? `${cexSource.filter(c => c.balance > 0).length} funded` : `${cexSource.length} supported`}`
-                : `TOKENS · ${balances.length}`}
+              {`ASSETS · ${assetSearch.trim() ? `${balances.length} result${balances.length !== 1 ? "s" : ""}` : cexSource.filter(c => c.balance > 0).length > 0 ? `${cexSource.filter(c => c.balance > 0).length} funded` : `${cexSource.length} supported`}`}
             </Text>
           </View>
 
@@ -385,11 +357,11 @@ export default function WalletScreen() {
             </View>
           </View>
 
-          {activeTab === "CEX" && walletLoading && userBalances.length === 0 ? (
+          {walletLoading && userBalances.length === 0 ? (
             <View style={styles.emptyState}>
               <ActivityIndicator color={colors.primary} size="large" />
             </View>
-          ) : activeTab === "CEX" && !user ? (
+          ) : !user ? (
             <View style={styles.emptyState}>
               <View style={{ width: 72, height: 72, borderRadius: 36, backgroundColor: colors.card, alignItems: "center", justifyContent: "center", marginBottom: 8 }}>
                 <Feather name="user" size={32} color={colors.mutedForeground} />
@@ -406,14 +378,6 @@ export default function WalletScreen() {
                 <Feather name="user" size={14} color={colors.primaryForeground} />
                 <Text style={[styles.emptyBtnText, { color: colors.primaryForeground }]}>Sign In / Register</Text>
               </TouchableOpacity>
-            </View>
-          ) : activeTab === "DEX" && dexSource.length === 0 ? (
-            <View style={styles.emptyState}>
-              <View style={{ width: 72, height: 72, borderRadius: 36, backgroundColor: colors.card, alignItems: "center", justifyContent: "center", marginBottom: 8 }}>
-                <Feather name="database" size={32} color={colors.mutedForeground} />
-              </View>
-              <Text style={[styles.emptyTitle, { color: colors.foreground }]}>No tokens yet</Text>
-              <Text style={[styles.emptyText, { color: colors.mutedForeground }]}>Move assets from your exchange wallet to get started.</Text>
             </View>
           ) : assetSearch.trim() && balances.length === 0 ? (
             <View style={[styles.emptyState, { paddingVertical: 32 }]}>
