@@ -17,6 +17,7 @@ import { useWallet, COIN_PRICES as WALLET_COIN_PRICES } from "@/context/WalletCo
 import { useUserWallet } from "@/context/UserWalletContext";
 import { useLivePrice } from "@/context/LivePriceContext";
 import { useNotifications } from "@/context/NotificationsContext";
+import { useAuth } from "@/context/AuthContext";
 import { MARKET_DATA, MarketCoin, formatPrice, formatVolume } from "@/data/marketData";
 import CoinLogo from "@/components/CoinLogo";
 
@@ -75,7 +76,8 @@ export default function MarketsScreen() {
   const insets = useSafeAreaInsets();
   const router = useRouter();
   const { totalCexUsd, cexBalances } = useWallet();
-  const { balances: userBalances } = useUserWallet();
+  const { balances: userBalances, loading: walletLoading } = useUserWallet();
+  const { user } = useAuth();
   const { tickers, connected, getPrice, getChange } = useLivePrice();
   const { unreadCount } = useNotifications();
   const [search, setSearch] = useState("");
@@ -115,19 +117,23 @@ export default function MarketsScreen() {
     .slice(0, 5);
 
   const liveTotalUsd = (() => {
-    if (userBalances.length > 0) {
-      const serverTotal = userBalances.reduce((sum, b) => {
+    // When signed in, always show the real server balance (even $0 — never show demo funds)
+    if (user && !walletLoading) {
+      return userBalances.reduce((sum, b) => {
         const total = b.available + b.locked;
         const lp = getPrice(b.coin);
         return sum + (lp > 0 ? total * lp : 0);
       }, 0);
-      if (serverTotal > 0) return serverTotal;
     }
-    return cexBalances.reduce((sum, coin) => {
-      const livePrice = getPrice(coin.symbol);
-      const price = livePrice > 0 ? livePrice : coin.usdValue / (coin.balance || 1);
-      return sum + coin.balance * price;
-    }, 0) || totalCexUsd;
+    // Guest / demo mode: show simulated local wallet
+    if (!user) {
+      return cexBalances.reduce((sum, coin) => {
+        const livePrice = getPrice(coin.symbol);
+        const price = livePrice > 0 ? livePrice : coin.usdValue / (coin.balance || 1);
+        return sum + coin.balance * price;
+      }, 0) || totalCexUsd;
+    }
+    return 0;
   })();
 
   const tableWidth = COL.name + COL.price + COL.change + COL.vol + COL.mcap;
