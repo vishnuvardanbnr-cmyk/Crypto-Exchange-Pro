@@ -388,53 +388,6 @@ export default function WalletScreen() {
             </>
           )}
 
-          {transactions.length > 0 && (
-            <>
-              <View style={[styles.sectionHeader, { marginTop: 16 }]}>
-                <Text style={[styles.sectionTitle, { color: colors.mutedForeground }]}>RECENT ACTIVITY</Text>
-                <TouchableOpacity>
-                  <Text style={[styles.sectionAction, { color: colors.primary }]}>View All</Text>
-                </TouchableOpacity>
-              </View>
-              <View style={[styles.txList, { backgroundColor: colors.card, marginHorizontal: 16, borderRadius: 16 }]}>
-                {transactions.slice(0, 8).map((tx, index) => {
-                  const typeConfig: Record<string, { icon: string; color: string }> = {
-                    buy: { icon: "arrow-down-left", color: colors.success },
-                    sell: { icon: "arrow-up-right", color: colors.destructive },
-                    swap: { icon: "repeat", color: colors.primary },
-                    stake: { icon: "lock", color: colors.primary },
-                    unstake: { icon: "unlock", color: colors.mutedForeground },
-                    earn: { icon: "percent", color: colors.primary },
-                    deposit: { icon: "arrow-down", color: colors.success },
-                    withdraw: { icon: "arrow-up", color: colors.destructive },
-                  };
-                  const cfg = typeConfig[tx.type] ?? { icon: "activity", color: colors.foreground };
-                  return (
-                    <View
-                      key={tx.id}
-                      style={[styles.txItem, { borderBottomColor: colors.border }, index < transactions.slice(0, 8).length - 1 && styles.txBorder]}
-                    >
-                      <View style={[styles.txIconBox, { backgroundColor: cfg.color + "18" }]}>
-                        <Feather name={cfg.icon as any} size={16} color={cfg.color} />
-                      </View>
-                      <View style={{ flex: 1 }}>
-                        <Text style={[styles.txType, { color: colors.foreground }]}>
-                          {tx.type.charAt(0).toUpperCase() + tx.type.slice(1)} {tx.symbol}
-                        </Text>
-                        <Text style={[styles.txDate, { color: colors.mutedForeground }]}>
-                          {new Date(tx.timestamp).toLocaleDateString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}
-                        </Text>
-                      </View>
-                      <View style={{ alignItems: "flex-end" }}>
-                        <Text style={[styles.txAmount, { color: colors.foreground }]}>{tx.amount.toFixed(4)}</Text>
-                        <Text style={[styles.txUsd, { color: colors.mutedForeground }]}>${tx.usdValue.toFixed(2)}</Text>
-                      </View>
-                    </View>
-                  );
-                })}
-              </View>
-            </>
-          )}
         </ScrollView>
       )}
 
