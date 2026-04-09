@@ -3,13 +3,17 @@ import cors from "cors";
 import pinoHttp from "pino-http";
 import router from "./routes";
 import { logger } from "./lib/logger";
-import { initTradableCoins, initP2P, initNotifications, initAdminUsers, initKyc } from "./lib/db";
+import { initTradableCoins, initP2P, initNotifications, initAdminUsers, initKyc, initCustomAssets, initLiquidityWallets, initMMBot, initDepositScanLog } from "./lib/db";
 
 initTradableCoins().catch((e) => logger.error(e, "initTradableCoins failed"));
 initP2P().catch((e) => logger.error(e, "initP2P failed"));
 initNotifications().catch((e) => logger.error(e, "initNotifications failed"));
 initAdminUsers().catch((e) => logger.error(e, "initAdminUsers failed"));
 initKyc().catch((e) => logger.error(e, "initKyc failed"));
+initCustomAssets().catch((e) => logger.error(e, "initCustomAssets failed"));
+initLiquidityWallets().catch((e) => logger.error(e, "initLiquidityWallets failed"));
+initMMBot().catch((e) => logger.error(e, "initMMBot failed"));
+initDepositScanLog().catch((e) => logger.error(e, "initDepositScanLog failed"));
 
 const app: Express = express();
 

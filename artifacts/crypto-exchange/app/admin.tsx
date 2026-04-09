@@ -43,7 +43,7 @@ type WithdrawalRow = { id: number; user_id: string; coin: string; amount: string
 type AddressRow = { id: number; coin: string; network: string; address: string; memo?: string; label?: string };
 type UserAddressRow = { id: number; user_id: string; coin: string; network: string; address: string; memo?: string; created_at: string };
 
-type Panel = "menu" | "credit" | "tradableCoins" | "userAddresses" | "addresses" | "deposits" | "withdrawals" | "p2pAds" | "p2pOrders" | "p2pVerified" | "kyc";
+type Panel = "menu" | "credit" | "tradableCoins" | "userAddresses" | "addresses" | "deposits" | "withdrawals" | "p2pAds" | "p2pOrders" | "p2pVerified" | "kyc" | "assets" | "liquidity" | "mmBot" | "blockchainDeposits";
 
 export default function AdminScreen() {
   const { colors } = useTheme();
@@ -120,6 +120,10 @@ export default function AdminScreen() {
   if (panel === "p2pOrders") return <P2POrdersPanel colors={colors} insets={insets} onBack={() => setPanel("menu")} topPad={topPad} />;
   if (panel === "p2pVerified") return <P2PVerifiedPanel colors={colors} insets={insets} onBack={() => setPanel("menu")} topPad={topPad} />;
   if (panel === "kyc") return <KycAdminPanel colors={colors} insets={insets} onBack={() => setPanel("menu")} topPad={topPad} />;
+  if (panel === "assets") return <AssetsPanel colors={colors} insets={insets} onBack={() => setPanel("menu")} topPad={topPad} />;
+  if (panel === "liquidity") return <LiquidityPanel colors={colors} insets={insets} onBack={() => setPanel("menu")} topPad={topPad} />;
+  if (panel === "mmBot") return <MMBotPanel colors={colors} insets={insets} onBack={() => setPanel("menu")} topPad={topPad} />;
+  if (panel === "blockchainDeposits") return <BlockchainDepositsPanel colors={colors} insets={insets} onBack={() => setPanel("menu")} topPad={topPad} />;
 
   return (
     <View style={[styles.screen, { backgroundColor: colors.background }]}>
@@ -146,6 +150,12 @@ export default function AdminScreen() {
         <MenuCard icon="shield" iconColor="#F0B90B" title="Verified Traders" desc="Grant or revoke the verified badge for P2P merchants" onPress={() => setPanel("p2pVerified")} colors={colors} />
         <MenuCard icon="users" iconColor="#F0B90B" title="P2P Ads" desc="View, pause or remove all P2P advertisements" onPress={() => setPanel("p2pAds")} colors={colors} />
         <MenuCard icon="list" iconColor="#0ECB81" title="P2P Orders & Disputes" desc="Monitor orders and resolve active disputes" onPress={() => setPanel("p2pOrders")} colors={colors} />
+        <Text style={[styles.sectionLabel, { color: colors.mutedForeground, marginTop: 8 }]}>ASSET REGISTRY</Text>
+        <MenuCard icon="box" iconColor="#9945FF" title="Custom Assets" desc="Add tokens with contract address, chain, key reference" onPress={() => setPanel("assets")} colors={colors} />
+        <Text style={[styles.sectionLabel, { color: colors.mutedForeground, marginTop: 8 }]}>ON-CHAIN OPS</Text>
+        <MenuCard icon="cpu" iconColor="#628EEA" title="Blockchain Deposits" desc="Scan listener results, confirm and credit deposits" onPress={() => setPanel("blockchainDeposits")} colors={colors} />
+        <MenuCard icon="database" iconColor="#0ECB81" title="Liquidity Dashboard" desc="Hot wallet balances, top-up alerts and sweep targets" onPress={() => setPanel("liquidity")} colors={colors} />
+        <MenuCard icon="activity" iconColor="#F0B90B" title="Market Making Bot" desc="Configure spread, order size and start/stop the MM bot" onPress={() => setPanel("mmBot")} colors={colors} />
       </ScrollView>
     </View>
   );
@@ -1255,6 +1265,607 @@ function KycAdminPanel({ colors, insets, onBack, topPad }: any) {
           })}
         </ScrollView>
       )}
+    </View>
+  );
+}
+
+// ─── ASSETS PANEL ────────────────────────────────────────────────────────────
+type AssetRow = { id: number; symbol: string; name: string; chain: string; contract_address?: string; decimals: number; logo_url?: string; key_ref?: string; min_deposit: string; min_withdrawal: string; withdrawal_fee: string; enabled: boolean; listed: boolean; created_at: string };
+
+function AssetsPanel({ colors, onBack, topPad }: any) {
+  const [assets, setAssets] = useState<AssetRow[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [showForm, setShowForm] = useState(false);
+  const [editing, setEditing] = useState<AssetRow | null>(null);
+  const [form, setForm] = useState({ symbol: "", name: "", chain: "EVM", contract_address: "", decimals: "18", logo_url: "", key_ref: "", min_deposit: "0", min_withdrawal: "0", withdrawal_fee: "0" });
+  const [saving, setSaving] = useState(false);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const r = await adminFetch("/api/admin/assets");
+      const d = await r.json();
+      setAssets(d.assets ?? []);
+    } catch {} finally { setLoading(false); }
+  }, []);
+
+  useEffect(() => { load(); }, [load]);
+
+  const openEdit = (a: AssetRow) => {
+    setEditing(a);
+    setForm({ symbol: a.symbol, name: a.name, chain: a.chain, contract_address: a.contract_address ?? "", decimals: String(a.decimals), logo_url: a.logo_url ?? "", key_ref: a.key_ref ?? "", min_deposit: a.min_deposit, min_withdrawal: a.min_withdrawal, withdrawal_fee: a.withdrawal_fee });
+    setShowForm(true);
+  };
+
+  const openNew = () => {
+    setEditing(null);
+    setForm({ symbol: "", name: "", chain: "EVM", contract_address: "", decimals: "18", logo_url: "", key_ref: "", min_deposit: "0", min_withdrawal: "0", withdrawal_fee: "0" });
+    setShowForm(true);
+  };
+
+  const save = async () => {
+    if (!form.symbol.trim() || !form.name.trim()) { Alert.alert("Required", "Symbol and name are required."); return; }
+    setSaving(true);
+    try {
+      const payload = { ...form, decimals: parseInt(form.decimals) || 18, min_deposit: parseFloat(form.min_deposit) || 0, min_withdrawal: parseFloat(form.min_withdrawal) || 0, withdrawal_fee: parseFloat(form.withdrawal_fee) || 0 };
+      const r = editing
+        ? await adminFetch(`/api/admin/assets/${editing.id}`, { method: "PUT", body: JSON.stringify(payload) })
+        : await adminFetch("/api/admin/assets", { method: "POST", body: JSON.stringify(payload) });
+      const d = await r.json();
+      if (!r.ok) { Alert.alert("Error", d.error); return; }
+      setShowForm(false);
+      load();
+    } catch (e: any) { Alert.alert("Error", e.message); } finally { setSaving(false); }
+  };
+
+  const toggle = async (a: AssetRow, field: "enabled" | "listed") => {
+    try {
+      await adminFetch(`/api/admin/assets/${a.id}/toggle`, { method: "PATCH", body: JSON.stringify({ field }) });
+      load();
+    } catch {}
+  };
+
+  const remove = (a: AssetRow) => {
+    Alert.alert("Delete Asset", `Remove ${a.symbol} permanently?`, [
+      { text: "Cancel", style: "cancel" },
+      { text: "Delete", style: "destructive", onPress: async () => {
+        await adminFetch(`/api/admin/assets/${a.id}`, { method: "DELETE" });
+        load();
+      }},
+    ]);
+  };
+
+  if (showForm) {
+    const fields: Array<[string, keyof typeof form, string]> = [
+      ["Symbol", "symbol", "BTC"], ["Name", "name", "Bitcoin"],
+      ["Chain", "chain", "EVM / BTC / SOL / TRX"],
+      ["Contract Address", "contract_address", "0x... (optional)"],
+      ["Decimals", "decimals", "18"], ["Logo URL", "logo_url", "https://..."],
+      ["Key Ref (env var)", "key_ref", "WALLET_KEY_BTC"],
+      ["Min Deposit", "min_deposit", "0.0001"],
+      ["Min Withdrawal", "min_withdrawal", "0.001"],
+      ["Withdrawal Fee", "withdrawal_fee", "0.0005"],
+    ];
+    return (
+      <View style={[styles.screen, { backgroundColor: colors.background }]}>
+        <View style={[styles.header, { paddingTop: topPad, backgroundColor: colors.card, borderBottomColor: colors.border }]}>
+          <TouchableOpacity onPress={() => setShowForm(false)} style={styles.backBtn}><Feather name="arrow-left" size={20} color={colors.foreground} /></TouchableOpacity>
+          <Text style={[styles.headerTitle, { color: colors.foreground }]}>{editing ? `Edit ${editing.symbol}` : "New Asset"}</Text>
+          <View style={{ width: 40 }} />
+        </View>
+        <ScrollView contentContainerStyle={{ padding: 16, gap: 12 }}>
+          {fields.map(([label, key, ph]) => (
+            <View key={key} style={[styles.inputGroup, { borderColor: colors.border, backgroundColor: colors.card }]}>
+              <Text style={[styles.inputLabel, { color: colors.mutedForeground }]}>{label.toUpperCase()}</Text>
+              <TextInput
+                style={[styles.inputField, { color: colors.foreground }]}
+                placeholder={ph} placeholderTextColor={colors.mutedForeground}
+                value={form[key]} onChangeText={(v) => setForm(f => ({ ...f, [key]: v }))}
+                autoCapitalize="none" autoCorrect={false}
+                editable={!(editing && key === "symbol")}
+              />
+            </View>
+          ))}
+          <TouchableOpacity style={[styles.btn, { backgroundColor: "#F0B90B", marginTop: 8 }]} onPress={save} activeOpacity={0.85} disabled={saving}>
+            {saving ? <ActivityIndicator color="#000" /> : <Text style={{ fontSize: 15, fontFamily: "Inter_700Bold", color: "#000" }}>{editing ? "Save Changes" : "Create Asset"}</Text>}
+          </TouchableOpacity>
+        </ScrollView>
+      </View>
+    );
+  }
+
+  return (
+    <View style={[styles.screen, { backgroundColor: colors.background }]}>
+      <View style={[styles.header, { paddingTop: topPad, backgroundColor: colors.card, borderBottomColor: colors.border }]}>
+        <TouchableOpacity onPress={onBack} style={styles.backBtn}><Feather name="arrow-left" size={20} color={colors.foreground} /></TouchableOpacity>
+        <Text style={[styles.headerTitle, { color: colors.foreground }]}>Custom Assets</Text>
+        <TouchableOpacity onPress={openNew} style={styles.backBtn}><Feather name="plus" size={20} color="#F0B90B" /></TouchableOpacity>
+      </View>
+      {loading ? (
+        <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}><ActivityIndicator color={colors.primary} /></View>
+      ) : assets.length === 0 ? (
+        <View style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: 12 }}>
+          <Feather name="box" size={42} color={colors.mutedForeground} />
+          <Text style={{ color: colors.mutedForeground, fontFamily: "Inter_400Regular", fontSize: 14 }}>No custom assets yet</Text>
+          <TouchableOpacity style={[styles.btn, { backgroundColor: "#F0B90B", paddingHorizontal: 32 }]} onPress={openNew}>
+            <Text style={{ color: "#000", fontFamily: "Inter_700Bold" }}>Add First Asset</Text>
+          </TouchableOpacity>
+        </View>
+      ) : (
+        <ScrollView contentContainerStyle={{ padding: 12, gap: 10 }}>
+          {assets.map((a) => (
+            <View key={a.id} style={{ borderRadius: 14, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card, padding: 14 }}>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 8 }}>
+                <View style={{ width: 38, height: 38, borderRadius: 10, backgroundColor: "#9945FF18", alignItems: "center", justifyContent: "center" }}>
+                  <Text style={{ fontSize: 11, fontFamily: "Inter_700Bold", color: "#9945FF" }}>{a.symbol.substring(0,4)}</Text>
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={{ fontSize: 14, fontFamily: "Inter_600SemiBold", color: colors.foreground }}>{a.symbol} <Text style={{ color: colors.mutedForeground, fontSize: 12, fontFamily: "Inter_400Regular" }}>{a.name}</Text></Text>
+                  <Text style={{ fontSize: 11, fontFamily: "Inter_400Regular", color: colors.mutedForeground }}>{a.chain} {a.contract_address ? `· ${a.contract_address.substring(0,10)}…` : ""}</Text>
+                </View>
+                <TouchableOpacity onPress={() => openEdit(a)} style={{ padding: 6 }}><Feather name="edit-2" size={16} color={colors.mutedForeground} /></TouchableOpacity>
+                <TouchableOpacity onPress={() => remove(a)} style={{ padding: 6 }}><Feather name="trash-2" size={16} color="#F6465D" /></TouchableOpacity>
+              </View>
+              <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
+                <View style={{ backgroundColor: a.enabled ? "#0ECB8115" : "#F6465D15", borderRadius: 6, paddingHorizontal: 8, paddingVertical: 3 }}>
+                  <Text style={{ fontSize: 10, fontFamily: "Inter_600SemiBold", color: a.enabled ? "#0ECB81" : "#F6465D" }}>ENABLED</Text>
+                </View>
+                <View style={{ backgroundColor: a.listed ? "#628EEA15" : "#84848415", borderRadius: 6, paddingHorizontal: 8, paddingVertical: 3 }}>
+                  <Text style={{ fontSize: 10, fontFamily: "Inter_600SemiBold", color: a.listed ? "#628EEA" : colors.mutedForeground }}>LISTED</Text>
+                </View>
+                {a.key_ref && <View style={{ backgroundColor: "#F0B90B15", borderRadius: 6, paddingHorizontal: 8, paddingVertical: 3 }}><Text style={{ fontSize: 10, fontFamily: "Inter_600SemiBold", color: "#F0B90B" }}>🔑 {a.key_ref}</Text></View>}
+                <Text style={{ fontSize: 10, fontFamily: "Inter_400Regular", color: colors.mutedForeground, alignSelf: "center" }}>Fee: {a.withdrawal_fee}</Text>
+              </View>
+              <View style={{ flexDirection: "row", gap: 8, marginTop: 10 }}>
+                <TouchableOpacity onPress={() => toggle(a, "enabled")} style={[styles.approveBtn, { flex: 1, borderColor: a.enabled ? "#F6465D" : "#0ECB81" }]}>
+                  <Text style={{ fontSize: 12, fontFamily: "Inter_600SemiBold", color: a.enabled ? "#F6465D" : "#0ECB81" }}>{a.enabled ? "Disable" : "Enable"}</Text>
+                </TouchableOpacity>
+                <TouchableOpacity onPress={() => toggle(a, "listed")} style={[styles.approveBtn, { flex: 1, borderColor: a.listed ? "#84848490" : "#628EEA" }]}>
+                  <Text style={{ fontSize: 12, fontFamily: "Inter_600SemiBold", color: a.listed ? colors.mutedForeground : "#628EEA" }}>{a.listed ? "Unlist" : "List"}</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          ))}
+        </ScrollView>
+      )}
+    </View>
+  );
+}
+
+// ─── BLOCKCHAIN DEPOSITS PANEL ────────────────────────────────────────────────
+type ScanRow = { id: number; user_id: string; coin: string; network: string; deposit_address: string; amount: string; tx_hash?: string; confirmations: number; required_confirmations: number; status: string; detected_at: string; credited_at?: string };
+
+function BlockchainDepositsPanel({ colors, onBack, topPad }: any) {
+  const [rows, setRows] = useState<ScanRow[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [scanning, setScanning] = useState(false);
+  const [filterStatus, setFilterStatus] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const url = filterStatus ? `/api/admin/blockchain/deposits?status=${filterStatus}` : "/api/admin/blockchain/deposits";
+      const r = await adminFetch(url);
+      const d = await r.json();
+      setRows(d.deposits ?? []);
+    } catch {} finally { setLoading(false); }
+  }, [filterStatus]);
+
+  useEffect(() => { load(); }, [load]);
+
+  const scan = async () => {
+    setScanning(true);
+    try {
+      const r = await adminFetch("/api/admin/blockchain/scan", { method: "POST" });
+      const d = await r.json();
+      Alert.alert("Scan Complete", `Scanned ${d.scanned ?? 0} addresses\nNew deposits detected: ${d.detected ?? 0}`);
+      load();
+    } catch (e: any) { Alert.alert("Error", e.message); } finally { setScanning(false); }
+  };
+
+  const advance = async (id: number) => {
+    await adminFetch(`/api/admin/blockchain/deposits/${id}/advance`, { method: "POST" });
+    load();
+  };
+
+  const confirm = (row: ScanRow) => {
+    Alert.alert("Confirm & Credit", `Credit ${row.amount} ${row.coin} to user?\n${row.user_id.substring(0,20)}…`, [
+      { text: "Cancel", style: "cancel" },
+      { text: "Credit", onPress: async () => {
+        const r = await adminFetch(`/api/admin/blockchain/deposits/${row.id}/confirm`, { method: "POST" });
+        const d = await r.json();
+        if (!r.ok) Alert.alert("Error", d.error);
+        else { Alert.alert("Credited", `${d.credited} ${d.coin} credited`); load(); }
+      }},
+    ]);
+  };
+
+  const STATUSES = ["detected", "confirming", "confirmed", "credited", "failed"];
+  const STATUS_C: Record<string,string> = { detected: "#F0B90B", confirming: "#628EEA", confirmed: "#0ECB81", credited: "#0ECB81", failed: "#F6465D" };
+
+  return (
+    <View style={[styles.screen, { backgroundColor: colors.background }]}>
+      <View style={[styles.header, { paddingTop: topPad, backgroundColor: colors.card, borderBottomColor: colors.border }]}>
+        <TouchableOpacity onPress={onBack} style={styles.backBtn}><Feather name="arrow-left" size={20} color={colors.foreground} /></TouchableOpacity>
+        <Text style={[styles.headerTitle, { color: colors.foreground }]}>Blockchain Deposits</Text>
+        <TouchableOpacity onPress={load} style={styles.backBtn}><Feather name="refresh-cw" size={16} color={colors.foreground} /></TouchableOpacity>
+      </View>
+      <View style={{ padding: 12, gap: 8 }}>
+        <TouchableOpacity onPress={scan} disabled={scanning} style={[styles.btn, { backgroundColor: "#628EEA", height: 42 }]} activeOpacity={0.85}>
+          {scanning ? <ActivityIndicator color="#fff" /> : <><Feather name="cpu" size={16} color="#fff" /><Text style={{ color: "#fff", fontFamily: "Inter_600SemiBold", fontSize: 13 }}>Run Blockchain Scan</Text></>}
+        </TouchableOpacity>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 4 }}>
+          {[null, ...STATUSES].map((s) => (
+            <TouchableOpacity key={String(s)} onPress={() => setFilterStatus(s)} style={{ paddingHorizontal: 12, paddingVertical: 6, borderRadius: 8, borderWidth: 1, borderColor: filterStatus === s ? "#F0B90B" : colors.border, backgroundColor: filterStatus === s ? "#F0B90B15" : colors.card, marginRight: 6 }}>
+              <Text style={{ fontSize: 11, fontFamily: "Inter_600SemiBold", color: filterStatus === s ? "#F0B90B" : colors.mutedForeground, textTransform: "capitalize" }}>{s ?? "All"}</Text>
+            </TouchableOpacity>
+          ))}
+        </ScrollView>
+      </View>
+      {loading ? (
+        <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}><ActivityIndicator color={colors.primary} /></View>
+      ) : rows.length === 0 ? (
+        <View style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: 10 }}>
+          <Feather name="cpu" size={42} color={colors.mutedForeground} />
+          <Text style={{ color: colors.mutedForeground, fontFamily: "Inter_400Regular", fontSize: 14 }}>No deposits scanned yet</Text>
+          <Text style={{ color: colors.mutedForeground, fontFamily: "Inter_400Regular", fontSize: 12 }}>Press "Run Blockchain Scan" to simulate on-chain checks</Text>
+        </View>
+      ) : (
+        <ScrollView contentContainerStyle={{ padding: 12, gap: 10 }}>
+          {rows.map((row) => {
+            const sc = STATUS_C[row.status] ?? "#848E9C";
+            return (
+              <View key={row.id} style={{ borderRadius: 14, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card, padding: 14 }}>
+                <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginBottom: 6 }}>
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                    <View style={{ backgroundColor: sc + "18", borderRadius: 8, paddingHorizontal: 8, paddingVertical: 3 }}>
+                      <Text style={{ fontSize: 10, fontFamily: "Inter_700Bold", color: sc, textTransform: "uppercase" }}>{row.status}</Text>
+                    </View>
+                    <Text style={{ fontSize: 15, fontFamily: "Inter_700Bold", color: colors.foreground }}>{row.amount} {row.coin}</Text>
+                  </View>
+                  <Text style={{ fontSize: 11, fontFamily: "Inter_400Regular", color: colors.mutedForeground }}>{row.network}</Text>
+                </View>
+                <Text style={{ fontSize: 11, fontFamily: "Inter_400Regular", color: colors.mutedForeground, marginBottom: 4 }}>User: {row.user_id.substring(0,22)}…</Text>
+                {row.tx_hash && <Text style={{ fontSize: 10, fontFamily: "Inter_400Regular", color: colors.mutedForeground, marginBottom: 4 }}>TX: {row.tx_hash.substring(0,26)}…</Text>}
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                  {[...Array(row.required_confirmations)].map((_, i) => (
+                    <View key={i} style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: i < row.confirmations ? "#0ECB81" : colors.border }} />
+                  ))}
+                  <Text style={{ fontSize: 10, fontFamily: "Inter_400Regular", color: colors.mutedForeground }}>{row.confirmations}/{row.required_confirmations} confs</Text>
+                </View>
+                {row.status !== "credited" && row.status !== "failed" && (
+                  <View style={{ flexDirection: "row", gap: 8, marginTop: 10 }}>
+                    <TouchableOpacity onPress={() => advance(row.id)} style={[styles.approveBtn, { flex: 1, borderColor: "#628EEA" }]}>
+                      <Feather name="arrow-up" size={14} color="#628EEA" />
+                      <Text style={{ fontSize: 12, fontFamily: "Inter_600SemiBold", color: "#628EEA" }}>+1 Block</Text>
+                    </TouchableOpacity>
+                    {(row.status === "confirmed" || row.confirmations >= row.required_confirmations) && (
+                      <TouchableOpacity onPress={() => confirm(row)} style={[styles.approveBtn, { flex: 1, borderColor: "#0ECB81" }]}>
+                        <Feather name="check" size={14} color="#0ECB81" />
+                        <Text style={{ fontSize: 12, fontFamily: "Inter_600SemiBold", color: "#0ECB81" }}>Credit User</Text>
+                      </TouchableOpacity>
+                    )}
+                  </View>
+                )}
+              </View>
+            );
+          })}
+        </ScrollView>
+      )}
+    </View>
+  );
+}
+
+// ─── LIQUIDITY PANEL ──────────────────────────────────────────────────────────
+type LiqWallet = { id: number; coin: string; network: string; address: string; key_ref?: string; balance: string; balance_usd: string; low_threshold: string; note?: string; last_checked?: string };
+
+function LiquidityPanel({ colors, onBack, topPad }: any) {
+  const [wallets, setWallets] = useState<LiqWallet[]>([]);
+  const [totalUsd, setTotalUsd] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [showForm, setShowForm] = useState(false);
+  const [editWallet, setEditWallet] = useState<LiqWallet | null>(null);
+  const [form, setForm] = useState({ coin: "", network: "", address: "", key_ref: "", balance: "0", balance_usd: "0", low_threshold: "0", note: "" });
+  const [saving, setSaving] = useState(false);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const r = await adminFetch("/api/admin/liquidity");
+      const d = await r.json();
+      setWallets(d.wallets ?? []);
+      setTotalUsd(d.total_usd ?? 0);
+    } catch {} finally { setLoading(false); }
+  }, []);
+
+  useEffect(() => { load(); }, [load]);
+
+  const openForm = (w?: LiqWallet) => {
+    if (w) {
+      setEditWallet(w);
+      setForm({ coin: w.coin, network: w.network, address: w.address, key_ref: w.key_ref ?? "", balance: w.balance, balance_usd: w.balance_usd, low_threshold: w.low_threshold, note: w.note ?? "" });
+    } else {
+      setEditWallet(null);
+      setForm({ coin: "", network: "", address: "", key_ref: "", balance: "0", balance_usd: "0", low_threshold: "0", note: "" });
+    }
+    setShowForm(true);
+  };
+
+  const save = async () => {
+    if (!form.coin || !form.network || !form.address) { Alert.alert("Required", "Coin, network, address required"); return; }
+    setSaving(true);
+    try {
+      const r = await adminFetch("/api/admin/liquidity", { method: "POST", body: JSON.stringify(form) });
+      const d = await r.json();
+      if (!r.ok) { Alert.alert("Error", d.error); return; }
+      setShowForm(false); load();
+    } catch (e: any) { Alert.alert("Error", e.message); } finally { setSaving(false); }
+  };
+
+  const remove = (w: LiqWallet) => {
+    Alert.alert("Remove Wallet", `Remove ${w.coin}/${w.network}?`, [
+      { text: "Cancel", style: "cancel" },
+      { text: "Remove", style: "destructive", onPress: async () => {
+        await adminFetch(`/api/admin/liquidity/${w.id}`, { method: "DELETE" });
+        load();
+      }},
+    ]);
+  };
+
+  if (showForm) {
+    const fields: Array<[string, keyof typeof form, string]> = [
+      ["Coin", "coin", "BTC"], ["Network", "network", "BITCOIN"],
+      ["Address", "address", "bc1q..."],
+      ["Key Ref (env var)", "key_ref", "HOT_WALLET_BTC"],
+      ["Balance (coin units)", "balance", "0.5"],
+      ["Balance (USD)", "balance_usd", "35000"],
+      ["Low Alert Threshold", "low_threshold", "0.1"],
+      ["Note", "note", "Primary hot wallet"],
+    ];
+    return (
+      <View style={[styles.screen, { backgroundColor: colors.background }]}>
+        <View style={[styles.header, { paddingTop: topPad, backgroundColor: colors.card, borderBottomColor: colors.border }]}>
+          <TouchableOpacity onPress={() => setShowForm(false)} style={styles.backBtn}><Feather name="arrow-left" size={20} color={colors.foreground} /></TouchableOpacity>
+          <Text style={[styles.headerTitle, { color: colors.foreground }]}>{editWallet ? "Edit Wallet" : "Add Hot Wallet"}</Text>
+          <View style={{ width: 40 }} />
+        </View>
+        <ScrollView contentContainerStyle={{ padding: 16, gap: 12 }}>
+          {fields.map(([label, key, ph]) => (
+            <View key={key} style={[styles.inputGroup, { borderColor: colors.border, backgroundColor: colors.card }]}>
+              <Text style={[styles.inputLabel, { color: colors.mutedForeground }]}>{label.toUpperCase()}</Text>
+              <TextInput style={[styles.inputField, { color: colors.foreground }]} placeholder={ph} placeholderTextColor={colors.mutedForeground} value={form[key]} onChangeText={(v) => setForm(f => ({ ...f, [key]: v }))} autoCapitalize="none" autoCorrect={false} />
+            </View>
+          ))}
+          <TouchableOpacity style={[styles.btn, { backgroundColor: "#F0B90B", marginTop: 8 }]} onPress={save} activeOpacity={0.85} disabled={saving}>
+            {saving ? <ActivityIndicator color="#000" /> : <Text style={{ fontSize: 15, fontFamily: "Inter_700Bold", color: "#000" }}>Save Wallet</Text>}
+          </TouchableOpacity>
+        </ScrollView>
+      </View>
+    );
+  }
+
+  return (
+    <View style={[styles.screen, { backgroundColor: colors.background }]}>
+      <View style={[styles.header, { paddingTop: topPad, backgroundColor: colors.card, borderBottomColor: colors.border }]}>
+        <TouchableOpacity onPress={onBack} style={styles.backBtn}><Feather name="arrow-left" size={20} color={colors.foreground} /></TouchableOpacity>
+        <Text style={[styles.headerTitle, { color: colors.foreground }]}>Liquidity Dashboard</Text>
+        <TouchableOpacity onPress={() => openForm()} style={styles.backBtn}><Feather name="plus" size={20} color="#0ECB81" /></TouchableOpacity>
+      </View>
+      <View style={{ margin: 12, borderRadius: 16, backgroundColor: "#0ECB8112", borderWidth: 1, borderColor: "#0ECB8130", padding: 16, flexDirection: "row", alignItems: "center", gap: 14 }}>
+        <View style={{ width: 44, height: 44, borderRadius: 12, backgroundColor: "#0ECB8120", alignItems: "center", justifyContent: "center" }}>
+          <Feather name="database" size={22} color="#0ECB81" />
+        </View>
+        <View>
+          <Text style={{ fontSize: 11, fontFamily: "Inter_400Regular", color: "#0ECB81" }}>TOTAL HOT WALLET VALUE</Text>
+          <Text style={{ fontSize: 24, fontFamily: "Inter_700Bold", color: colors.foreground }}>${totalUsd.toLocaleString("en-US", { maximumFractionDigits: 2 })}</Text>
+        </View>
+      </View>
+      {loading ? (
+        <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}><ActivityIndicator color={colors.primary} /></View>
+      ) : wallets.length === 0 ? (
+        <View style={{ flex: 1, alignItems: "center", justifyContent: "center", gap: 10 }}>
+          <Feather name="database" size={42} color={colors.mutedForeground} />
+          <Text style={{ color: colors.mutedForeground, fontFamily: "Inter_400Regular", fontSize: 14 }}>No wallets configured</Text>
+          <TouchableOpacity style={[styles.btn, { backgroundColor: "#0ECB81", paddingHorizontal: 32 }]} onPress={() => openForm()}>
+            <Text style={{ color: "#000", fontFamily: "Inter_700Bold" }}>Add Hot Wallet</Text>
+          </TouchableOpacity>
+        </View>
+      ) : (
+        <ScrollView contentContainerStyle={{ padding: 12, gap: 10 }}>
+          {wallets.map((w) => {
+            const isLow = parseFloat(w.balance) <= parseFloat(w.low_threshold) && parseFloat(w.low_threshold) > 0;
+            return (
+              <TouchableOpacity key={w.id} onPress={() => openForm(w)} activeOpacity={0.85} style={{ borderRadius: 14, borderWidth: 1, borderColor: isLow ? "#F6465D50" : colors.border, backgroundColor: colors.card, padding: 14 }}>
+                <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "flex-start" }}>
+                  <View>
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                      <Text style={{ fontSize: 15, fontFamily: "Inter_700Bold", color: colors.foreground }}>{w.coin}</Text>
+                      <View style={{ backgroundColor: "#62EEA15", borderRadius: 5, paddingHorizontal: 6, paddingVertical: 2 }}>
+                        <Text style={{ fontSize: 10, fontFamily: "Inter_600SemiBold", color: "#628EEA" }}>{w.network}</Text>
+                      </View>
+                      {isLow && <View style={{ backgroundColor: "#F6465D18", borderRadius: 5, paddingHorizontal: 6, paddingVertical: 2 }}>
+                        <Text style={{ fontSize: 10, fontFamily: "Inter_600SemiBold", color: "#F6465D" }}>LOW</Text>
+                      </View>}
+                    </View>
+                    <Text style={{ fontSize: 11, fontFamily: "Inter_400Regular", color: colors.mutedForeground, marginTop: 2 }}>{w.address.substring(0,22)}…</Text>
+                  </View>
+                  <View style={{ alignItems: "flex-end" }}>
+                    <Text style={{ fontSize: 15, fontFamily: "Inter_700Bold", color: isLow ? "#F6465D" : colors.foreground }}>{parseFloat(w.balance).toFixed(6)} {w.coin}</Text>
+                    <Text style={{ fontSize: 12, fontFamily: "Inter_400Regular", color: colors.mutedForeground }}>${parseFloat(w.balance_usd).toLocaleString()}</Text>
+                  </View>
+                </View>
+                <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", marginTop: 8 }}>
+                  {w.key_ref && <Text style={{ fontSize: 10, fontFamily: "Inter_400Regular", color: "#F0B90B" }}>🔑 {w.key_ref}</Text>}
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+                    <TouchableOpacity onPress={() => remove(w)} style={{ padding: 6 }}><Feather name="trash-2" size={14} color="#F6465D80" /></TouchableOpacity>
+                    {w.last_checked && <Text style={{ fontSize: 10, fontFamily: "Inter_400Regular", color: colors.mutedForeground }}>Checked: {new Date(w.last_checked).toLocaleTimeString()}</Text>}
+                  </View>
+                </View>
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
+      )}
+    </View>
+  );
+}
+
+// ─── MM BOT PANEL ─────────────────────────────────────────────────────────────
+type BotConfig = { active: boolean; spread_pct: number; order_size_usd: number; active_coins: string[]; refresh_secs: number; usdt_budget: number; total_trades: number; total_pnl_usd: number; updated_at?: string };
+
+function MMBotPanel({ colors, onBack, topPad }: any) {
+  const [cfg, setCfg] = useState<BotConfig | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [toggling, setToggling] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [edit, setEdit] = useState({ spread_pct: "", order_size_usd: "", refresh_secs: "", usdt_budget: "" });
+  const [coinInput, setCoinInput] = useState("");
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const r = await adminFetch("/api/admin/mm-bot");
+      const d = await r.json();
+      setCfg(d.config);
+      if (d.config) {
+        setEdit({ spread_pct: String(d.config.spread_pct), order_size_usd: String(d.config.order_size_usd), refresh_secs: String(d.config.refresh_secs), usdt_budget: String(d.config.usdt_budget) });
+      }
+    } catch {} finally { setLoading(false); }
+  }, []);
+
+  useEffect(() => { load(); }, [load]);
+
+  const toggle = async () => {
+    setToggling(true);
+    try {
+      const r = await adminFetch("/api/admin/mm-bot/toggle", { method: "POST" });
+      const d = await r.json();
+      setCfg(c => c ? { ...c, active: d.active } : c);
+    } catch {} finally { setToggling(false); }
+  };
+
+  const saveConfig = async () => {
+    if (!cfg) return;
+    setSaving(true);
+    try {
+      const r = await adminFetch("/api/admin/mm-bot", { method: "POST", body: JSON.stringify({ spread_pct: parseFloat(edit.spread_pct), order_size_usd: parseFloat(edit.order_size_usd), refresh_secs: parseInt(edit.refresh_secs), usdt_budget: parseFloat(edit.usdt_budget) }) });
+      const d = await r.json();
+      if (r.ok) setCfg(d.config);
+      else Alert.alert("Error", d.error);
+    } catch (e: any) { Alert.alert("Error", e.message); } finally { setSaving(false); }
+  };
+
+  const addCoin = async () => {
+    if (!cfg || !coinInput.trim()) return;
+    const sym = coinInput.trim().toUpperCase();
+    const coins = cfg.active_coins.includes(sym) ? cfg.active_coins : [...cfg.active_coins, sym];
+    const r = await adminFetch("/api/admin/mm-bot", { method: "POST", body: JSON.stringify({ active_coins: coins }) });
+    const d = await r.json();
+    if (r.ok) { setCfg(d.config); setCoinInput(""); }
+  };
+
+  const removeCoin = async (sym: string) => {
+    if (!cfg) return;
+    const coins = cfg.active_coins.filter(c => c !== sym);
+    const r = await adminFetch("/api/admin/mm-bot", { method: "POST", body: JSON.stringify({ active_coins: coins }) });
+    const d = await r.json();
+    if (r.ok) setCfg(d.config);
+  };
+
+  if (loading || !cfg) return (
+    <View style={[styles.screen, { backgroundColor: colors.background }]}>
+      <View style={[styles.header, { paddingTop: topPad, backgroundColor: colors.card, borderBottomColor: colors.border }]}>
+        <TouchableOpacity onPress={onBack} style={styles.backBtn}><Feather name="arrow-left" size={20} color={colors.foreground} /></TouchableOpacity>
+        <Text style={[styles.headerTitle, { color: colors.foreground }]}>Market Making Bot</Text>
+        <View style={{ width: 40 }} />
+      </View>
+      <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}><ActivityIndicator color={colors.primary} /></View>
+    </View>
+  );
+
+  const pnlColor = cfg.total_pnl_usd >= 0 ? "#0ECB81" : "#F6465D";
+
+  return (
+    <View style={[styles.screen, { backgroundColor: colors.background }]}>
+      <View style={[styles.header, { paddingTop: topPad, backgroundColor: colors.card, borderBottomColor: colors.border }]}>
+        <TouchableOpacity onPress={onBack} style={styles.backBtn}><Feather name="arrow-left" size={20} color={colors.foreground} /></TouchableOpacity>
+        <Text style={[styles.headerTitle, { color: colors.foreground }]}>Market Making Bot</Text>
+        <TouchableOpacity onPress={load} style={styles.backBtn}><Feather name="refresh-cw" size={16} color={colors.foreground} /></TouchableOpacity>
+      </View>
+      <ScrollView contentContainerStyle={{ padding: 16, gap: 14 }}>
+        {/* Status Banner */}
+        <View style={{ borderRadius: 16, backgroundColor: cfg.active ? "#0ECB8112" : "#F6465D12", borderWidth: 1, borderColor: cfg.active ? "#0ECB8130" : "#F6465D30", padding: 16 }}>
+          <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+              <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: cfg.active ? "#0ECB81" : "#F6465D" }} />
+              <View>
+                <Text style={{ fontSize: 16, fontFamily: "Inter_700Bold", color: colors.foreground }}>{cfg.active ? "Bot Running" : "Bot Stopped"}</Text>
+                <Text style={{ fontSize: 12, fontFamily: "Inter_400Regular", color: colors.mutedForeground }}>{cfg.active ? `Refreshes every ${cfg.refresh_secs}s` : "Press Start to activate"}</Text>
+              </View>
+            </View>
+            <TouchableOpacity onPress={toggle} disabled={toggling} style={{ backgroundColor: cfg.active ? "#F6465D" : "#0ECB81", borderRadius: 10, paddingHorizontal: 20, paddingVertical: 10 }}>
+              {toggling ? <ActivityIndicator color="#fff" size="small" /> : <Text style={{ color: "#000", fontFamily: "Inter_700Bold", fontSize: 13 }}>{cfg.active ? "Stop" : "Start"}</Text>}
+            </TouchableOpacity>
+          </View>
+        </View>
+
+        {/* Stats */}
+        <View style={{ flexDirection: "row", gap: 10 }}>
+          <View style={{ flex: 1, backgroundColor: colors.card, borderRadius: 12, borderWidth: 1, borderColor: colors.border, padding: 14, alignItems: "center" }}>
+            <Text style={{ fontSize: 11, fontFamily: "Inter_400Regular", color: colors.mutedForeground }}>TOTAL TRADES</Text>
+            <Text style={{ fontSize: 22, fontFamily: "Inter_700Bold", color: colors.foreground, marginTop: 4 }}>{cfg.total_trades.toLocaleString()}</Text>
+          </View>
+          <View style={{ flex: 1, backgroundColor: colors.card, borderRadius: 12, borderWidth: 1, borderColor: colors.border, padding: 14, alignItems: "center" }}>
+            <Text style={{ fontSize: 11, fontFamily: "Inter_400Regular", color: colors.mutedForeground }}>TOTAL P&L</Text>
+            <Text style={{ fontSize: 22, fontFamily: "Inter_700Bold", color: pnlColor, marginTop: 4 }}>{cfg.total_pnl_usd >= 0 ? "+" : ""}${parseFloat(String(cfg.total_pnl_usd)).toFixed(2)}</Text>
+          </View>
+        </View>
+
+        {/* Config Form */}
+        <Text style={[styles.sectionLabel, { color: colors.mutedForeground }]}>CONFIGURATION</Text>
+        {[
+          ["Spread %", "spread_pct", "0.5"],
+          ["Order Size (USD)", "order_size_usd", "100"],
+          ["Refresh Interval (secs)", "refresh_secs", "30"],
+          ["USDT Budget", "usdt_budget", "10000"],
+        ].map(([label, key, ph]) => (
+          <View key={key} style={[styles.inputGroup, { borderColor: colors.border, backgroundColor: colors.card }]}>
+            <Text style={[styles.inputLabel, { color: colors.mutedForeground }]}>{label.toUpperCase()}</Text>
+            <TextInput
+              style={[styles.inputField, { color: colors.foreground }]}
+              placeholder={ph} placeholderTextColor={colors.mutedForeground}
+              value={edit[key as keyof typeof edit]}
+              onChangeText={(v) => setEdit(e => ({ ...e, [key]: v }))}
+              keyboardType="numeric"
+            />
+          </View>
+        ))}
+        <TouchableOpacity style={[styles.btn, { backgroundColor: "#F0B90B" }]} onPress={saveConfig} activeOpacity={0.85} disabled={saving}>
+          {saving ? <ActivityIndicator color="#000" /> : <Text style={{ color: "#000", fontFamily: "Inter_700Bold", fontSize: 14 }}>Save Configuration</Text>}
+        </TouchableOpacity>
+
+        {/* Active Coins */}
+        <Text style={[styles.sectionLabel, { color: colors.mutedForeground, marginTop: 4 }]}>ACTIVE COINS</Text>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
+          {cfg.active_coins.map((sym) => (
+            <TouchableOpacity key={sym} onPress={() => removeCoin(sym)} style={{ flexDirection: "row", alignItems: "center", gap: 5, backgroundColor: "#F0B90B15", borderRadius: 8, borderWidth: 1, borderColor: "#F0B90B30", paddingHorizontal: 10, paddingVertical: 6 }}>
+              <Text style={{ fontSize: 12, fontFamily: "Inter_600SemiBold", color: "#F0B90B" }}>{sym}</Text>
+              <Feather name="x" size={12} color="#F0B90B" />
+            </TouchableOpacity>
+          ))}
+        </View>
+        <View style={{ flexDirection: "row", gap: 8 }}>
+          <TextInput
+            style={[styles.inputGroup, { flex: 1, borderColor: colors.border, backgroundColor: colors.card }]}
+            placeholder="Add coin (e.g. ETH)" placeholderTextColor={colors.mutedForeground}
+            value={coinInput} onChangeText={setCoinInput}
+            autoCapitalize="characters" autoCorrect={false}
+          />
+          <TouchableOpacity onPress={addCoin} style={{ backgroundColor: "#F0B90B", borderRadius: 12, paddingHorizontal: 18, alignItems: "center", justifyContent: "center" }}>
+            <Text style={{ color: "#000", fontFamily: "Inter_700Bold", fontSize: 14 }}>Add</Text>
+          </TouchableOpacity>
+        </View>
+      </ScrollView>
     </View>
   );
 }

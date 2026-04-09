@@ -171,6 +171,92 @@ export async function initKyc() {
   `);
 }
 
+export async function initCustomAssets() {
+  await query(`
+    CREATE TABLE IF NOT EXISTS custom_assets (
+      id SERIAL PRIMARY KEY,
+      symbol VARCHAR(20) NOT NULL UNIQUE,
+      name VARCHAR(100) NOT NULL,
+      chain VARCHAR(50) NOT NULL DEFAULT 'EVM',
+      contract_address VARCHAR(255),
+      decimals INTEGER NOT NULL DEFAULT 18,
+      logo_url TEXT,
+      key_ref VARCHAR(100),
+      min_deposit DECIMAL(20,8) NOT NULL DEFAULT 0,
+      min_withdrawal DECIMAL(20,8) NOT NULL DEFAULT 0,
+      withdrawal_fee DECIMAL(20,8) NOT NULL DEFAULT 0,
+      enabled BOOLEAN NOT NULL DEFAULT true,
+      listed BOOLEAN NOT NULL DEFAULT true,
+      created_at TIMESTAMPTZ DEFAULT NOW(),
+      updated_at TIMESTAMPTZ DEFAULT NOW()
+    )
+  `);
+}
+
+export async function initLiquidityWallets() {
+  await query(`
+    CREATE TABLE IF NOT EXISTS liquidity_wallets (
+      id SERIAL PRIMARY KEY,
+      coin VARCHAR(20) NOT NULL,
+      network VARCHAR(50) NOT NULL,
+      address VARCHAR(255) NOT NULL,
+      key_ref VARCHAR(100),
+      balance DECIMAL(30,8) DEFAULT 0,
+      balance_usd DECIMAL(20,2) DEFAULT 0,
+      low_threshold DECIMAL(30,8) DEFAULT 0,
+      last_checked TIMESTAMPTZ,
+      note TEXT,
+      created_at TIMESTAMPTZ DEFAULT NOW(),
+      UNIQUE(coin, network)
+    )
+  `);
+}
+
+export async function initMMBot() {
+  await query(`
+    CREATE TABLE IF NOT EXISTS mm_bot_config (
+      id INTEGER PRIMARY KEY DEFAULT 1,
+      active BOOLEAN NOT NULL DEFAULT false,
+      spread_pct DECIMAL(10,4) NOT NULL DEFAULT 0.5,
+      order_size_usd DECIMAL(20,2) NOT NULL DEFAULT 100,
+      active_coins TEXT[] NOT NULL DEFAULT ARRAY['BTC','ETH','USDT'],
+      refresh_secs INTEGER NOT NULL DEFAULT 30,
+      bot_user_id VARCHAR(255) NOT NULL DEFAULT 'SYSTEM_MM_BOT',
+      usdt_budget DECIMAL(20,2) NOT NULL DEFAULT 10000,
+      total_trades INTEGER NOT NULL DEFAULT 0,
+      total_pnl_usd DECIMAL(20,4) NOT NULL DEFAULT 0,
+      updated_at TIMESTAMPTZ DEFAULT NOW()
+    )
+  `);
+  await query(`
+    INSERT INTO mm_bot_config (id) VALUES (1)
+    ON CONFLICT (id) DO NOTHING
+  `);
+}
+
+export async function initDepositScanLog() {
+  await query(`
+    CREATE TABLE IF NOT EXISTS deposit_scan_log (
+      id SERIAL PRIMARY KEY,
+      user_id VARCHAR(255) NOT NULL,
+      coin VARCHAR(20) NOT NULL,
+      network VARCHAR(50) NOT NULL,
+      deposit_address VARCHAR(255) NOT NULL,
+      amount DECIMAL(30,8),
+      tx_hash VARCHAR(255),
+      confirmations INTEGER NOT NULL DEFAULT 0,
+      required_confirmations INTEGER NOT NULL DEFAULT 3,
+      status VARCHAR(20) NOT NULL DEFAULT 'detected'
+        CHECK (status IN ('detected','confirming','confirmed','credited','failed')),
+      detected_at TIMESTAMPTZ DEFAULT NOW(),
+      credited_at TIMESTAMPTZ
+    )
+  `);
+  await query(`
+    CREATE INDEX IF NOT EXISTS deposit_scan_user_idx ON deposit_scan_log (user_id)
+  `);
+}
+
 export async function initAdminUsers() {
   await query(`
     CREATE TABLE IF NOT EXISTS admin_users (

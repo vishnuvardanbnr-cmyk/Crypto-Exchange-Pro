@@ -53,8 +53,35 @@ See the `pnpm-workspace` skill for workspace structure, TypeScript setup, and pa
 - **Admin Hot Wallet**: configure admin's own wallet addresses (where funds are swept to)
 - **Deposit Requests**: view all user deposit notifications
 - **Withdrawal Requests**: view + approve (deducts locked balance, marks approved)
-- Admin API: `POST /api/admin/credit`, `GET /api/admin/user-deposit-addresses`, `GET|POST /api/admin/deposit-addresses`, `GET /api/admin/deposits`, `GET /api/admin/withdrawals`, `POST /api/admin/withdrawals/:id/approve`
+- Admin API: `POST /api/admin/credit`, `GET /api/admin/user-deposit-addresses`, `GET|POST /api/admin/deposit-addresses`, `GET /api/admin/deposits`, `GET /api/admin/withdrawals`, `POST /api/admin/withdrawals/:id/approve`, `POST /api/admin/withdrawals/:id/reject`, `POST /api/admin/withdrawals/:id/process`
 - Admin key: `cryptox-admin-2024` (header: `X-Admin-Key`)
+
+#### Custom Asset Registry (`artifacts/api-server/src/routes/adminAssets.ts`)
+- DB table: `custom_assets` — symbol, name, chain, contract_address, decimals, logo_url, key_ref, min_deposit, min_withdrawal, withdrawal_fee, enabled, listed
+- CRUD: `GET|POST /api/admin/assets`, `PUT /api/admin/assets/:id`, `DELETE /api/admin/assets/:id`, `PATCH /api/admin/assets/:id/toggle`
+- Admin UI: "Custom Assets" panel — form to add/edit tokens, enable/disable/list/unlist toggles, per-row key_ref badge and fee display
+
+#### Blockchain Deposit Listener (`artifacts/api-server/src/routes/adminLiquidity.ts`)
+- DB table: `deposit_scan_log` — per-deposit detection, confirmation tracking, credit status
+- `POST /api/admin/blockchain/scan` — simulates scanning all known user deposit addresses; randomly detects simulated incoming transactions
+- `POST /api/admin/blockchain/deposits/:id/advance` — advance confirmation count (+1 block per press)
+- `POST /api/admin/blockchain/deposits/:id/confirm` — manually credit user balance once confirmed
+- Admin UI: "Blockchain Deposits" panel — status filter chips, confirmation progress dots, +1 Block / Credit User action buttons
+
+#### Liquidity Dashboard (`artifacts/api-server/src/routes/adminLiquidity.ts`)
+- DB table: `liquidity_wallets` — coin, network, address, key_ref, balance, balance_usd, low_threshold, last_checked
+- `GET /api/admin/liquidity` — list wallets + total_usd aggregate
+- `POST /api/admin/liquidity` — upsert wallet (coin+network UNIQUE)
+- `PATCH /api/admin/liquidity/:id/balance` — update balance snapshot
+- `DELETE /api/admin/liquidity/:id` — remove wallet
+- Admin UI: total USD banner, per-wallet balance card with LOW badge when balance ≤ threshold, key_ref display
+
+#### Market Making Bot (`artifacts/api-server/src/routes/adminLiquidity.ts`)
+- DB table: `mm_bot_config` — single row: active, spread_pct, order_size_usd, active_coins[], refresh_secs, usdt_budget, total_trades, total_pnl_usd
+- `GET /api/admin/mm-bot` — read config
+- `POST /api/admin/mm-bot` — update config fields
+- `POST /api/admin/mm-bot/toggle` — flip active flag
+- Admin UI: running/stopped status banner, Start/Stop button, stats (trades + P&L), config form, coin chip manager (add/remove active coins)
 
 #### P2P Trading System (`app/p2p.tsx`)
 - Full Binance-style peer-to-peer marketplace accessible via Wallet tab banner or `/p2p` route

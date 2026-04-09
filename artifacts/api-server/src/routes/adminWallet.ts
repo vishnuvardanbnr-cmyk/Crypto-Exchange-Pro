@@ -227,6 +227,65 @@ router.get("/admin/withdrawals", async (req, res) => {
   }
 });
 
+// POST /api/admin/withdrawals/:id/reject
+router.post("/admin/withdrawals/:id/reject", async (req, res) => {
+  if (!requireAdmin(req, res)) return;
+  const id = parseInt(req.params.id, 10);
+  if (isNaN(id)) return res.status(400).json({ error: "Invalid id" });
+  const { reason } = req.body;
+  try {
+    const row = await queryOne<any>(`SELECT * FROM withdrawal_requests WHERE id=$1`, [id]);
+    if (!row) return res.status(404).json({ error: "Not found" });
+    if (row.status === "rejected") return res.status(400).json({ error: "Already rejected" });
+    // Return locked funds to available
+    await query(
+      `UPDATE user_balances SET
+         locked = GREATEST(0, locked - $1),
+         available = available + $1,
+         updated_at = NOW()
+       WHERE user_id=$2 AND coin=$3`,
+      [parseFloat(row.amount), row.user_id, row.coin]
+    );
+    await query(
+      `UPDATE withdrawal_requests SET status='rejected', note=COALESCE(note,'') || $2, updated_at=NOW() WHERE id=$1`,
+      [id, reason ? ` [Rejected: ${reason}]` : " [Rejected]"]
+    );
+    res.json({ ok: true });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// POST /api/admin/withdrawals/:id/process — mark as processed/broadcast
+router.post("/admin/withdrawals/:id/process", async (req, res) => {
+  if (!requireAdmin(req, res)) return;
+  const id = parseInt(req.params.id, 10);
+  if (isNaN(id)) return res.status(400).json({ error: "Invalid id" });
+  const { tx_hash } = req.body;
+  try {
+    const row = await queryOne<any>(`SELECT * FROM withdrawal_requests WHERE id=$1`, [id]);
+    if (!row) return res.status(404).json({ error: "Not found" });
+    if (!["pending", "approved"].includes(row.status)) {
+      return res.status(400).json({ error: `Cannot process from status: ${row.status}` });
+    }
+    // Deduct locked balance
+    await query(
+      `UPDATE user_balances SET locked = GREATEST(0, locked - $1), updated_at=NOW()
+       WHERE user_id=$2 AND coin=$3`,
+      [parseFloat(row.amount), row.user_id, row.coin]
+    );
+    const finalHash = tx_hash ||
+      "0x" + Array.from({length:64}, () => Math.floor(Math.random()*16).toString(16)).join("");
+    await query(
+      `UPDATE withdrawal_requests SET status='approved', note=COALESCE(note,'') || $2, updated_at=NOW() WHERE id=$1`,
+      [id, ` [Processed: txhash=${finalHash}]`]
+    );
+    res.json({ ok: true, tx_hash: finalHash });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // POST /api/admin/set-balance — directly set a user's balance (for testing/manual adjustment)
 router.post("/admin/set-balance", async (req, res) => {
   if (!requireAdmin(req, res)) return;

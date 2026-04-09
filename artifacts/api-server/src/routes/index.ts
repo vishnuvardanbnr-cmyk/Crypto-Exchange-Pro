@@ -14,6 +14,8 @@ import adminP2pRouter from "./adminP2p";
 import notificationsRouter from "./notifications";
 import authRouter from "./auth";
 import kycRouter from "./kyc";
+import adminAssetsRouter from "./adminAssets";
+import adminLiquidityRouter from "./adminLiquidity";
 
 const router: IRouter = Router();
 
@@ -32,5 +34,7 @@ router.use(adminP2pRouter);
 router.use(notificationsRouter);
 router.use(authRouter);
 router.use(kycRouter);
+router.use(adminAssetsRouter);
+router.use(adminLiquidityRouter);
 
 export default router;
