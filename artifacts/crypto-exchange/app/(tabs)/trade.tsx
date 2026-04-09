@@ -336,34 +336,34 @@ export default function TradeScreen() {
       </Modal>
 
       <View style={{ paddingTop: topPad }} />
-      <ScrollView ref={scrollRef} style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 100 }} showsVerticalScrollIndicator={false}>
-        <View style={[styles.priceHeader, { borderBottomColor: colors.border }]}>
-          <TouchableOpacity style={styles.priceHeaderLeft} onPress={() => setShowPairModal(true)} activeOpacity={0.7}>
-            <CoinLogo logo={staticCoin.logo} color={staticCoin.color} size={32} />
-            <View>
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-                <Text style={[styles.pricePair, { color: colors.foreground }]}>{selectedBase}/USDT</Text>
-                <Feather name="chevron-down" size={16} color={colors.mutedForeground} />
-              </View>
-              <View style={styles.liveRow}>
-                <View style={[styles.liveDot, { backgroundColor: connected ? "#00C087" : "#888" }]} />
-                <Text style={[styles.liveLabel, { color: colors.mutedForeground }]}>
-                  {connected ? "Live · 0.10% fee" : "Connecting..."}
-                </Text>
-              </View>
+      <View style={[styles.priceHeader, { borderBottomColor: colors.border }]}>
+        <TouchableOpacity style={styles.priceHeaderLeft} onPress={() => setShowPairModal(true)} activeOpacity={0.7}>
+          <CoinLogo logo={staticCoin.logo} color={staticCoin.color} size={32} />
+          <View>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+              <Text style={[styles.pricePair, { color: colors.foreground }]}>{selectedBase}/USDT</Text>
+              <Feather name="chevron-down" size={16} color={colors.mutedForeground} />
             </View>
-          </TouchableOpacity>
-          <View style={{ alignItems: "flex-end", gap: 4 }}>
-            <LivePriceBadge price={marketPrice} isPositive={isPositive} />
-            <View style={[styles.changeTag, { backgroundColor: isPositive ? "#00C08718" : "#FF4B4B18" }]}>
-              <Feather name={isPositive ? "arrow-up-right" : "arrow-down-right"} size={11} color={isPositive ? "#00C087" : "#FF4B4B"} />
-              <Text style={[styles.changeTagText, { color: isPositive ? "#00C087" : "#FF4B4B" }]}>
-                {isPositive ? "+" : ""}{change24h.toFixed(2)}%
+            <View style={styles.liveRow}>
+              <View style={[styles.liveDot, { backgroundColor: connected ? "#00C087" : "#888" }]} />
+              <Text style={[styles.liveLabel, { color: colors.mutedForeground }]}>
+                {connected ? "Live · 0.10% fee" : "Connecting..."}
               </Text>
             </View>
           </View>
+        </TouchableOpacity>
+        <View style={{ alignItems: "flex-end", gap: 4 }}>
+          <LivePriceBadge price={marketPrice} isPositive={isPositive} />
+          <View style={[styles.changeTag, { backgroundColor: isPositive ? "#00C08718" : "#FF4B4B18" }]}>
+            <Feather name={isPositive ? "arrow-up-right" : "arrow-down-right"} size={11} color={isPositive ? "#00C087" : "#FF4B4B"} />
+            <Text style={[styles.changeTagText, { color: isPositive ? "#00C087" : "#FF4B4B" }]}>
+              {isPositive ? "+" : ""}{change24h.toFixed(2)}%
+            </Text>
+          </View>
         </View>
+      </View>
 
+      <ScrollView ref={scrollRef} style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 100 }} showsVerticalScrollIndicator={false}>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[styles.statsScroll, { borderBottomColor: colors.border }]}>
           {[
             { label: "24h High", value: `$${formatPrice(high24h)}`, color: "#00C087" },
