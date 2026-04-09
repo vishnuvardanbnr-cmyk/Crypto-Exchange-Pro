@@ -22,10 +22,11 @@ import { useAuth } from "@/context/AuthContext";
 
 const API_BASE = process.env.EXPO_PUBLIC_API_BASE ?? "http://localhost:8080";
 
-const P2P_COINS = ["USDT", "BTC", "ETH", "BNB", "SOL", "XRP"];
+const P2P_ALL_COINS = ["USDT", "BTC", "ETH", "BNB", "SOL", "XRP"];
 const P2P_PAYMENT_METHODS = [
-  "Bank Transfer", "PayPal", "Revolut", "Wise",
-  "Cash App", "Zelle", "Venmo", "Cash (In Person)",
+  "UPI", "IMPS", "NEFT", "RTGS",
+  "PhonePe", "Google Pay", "Paytm",
+  "Bank Transfer", "Amazon Pay", "Mobikwik",
 ];
 
 const COIN_COLORS: Record<string, string> = {

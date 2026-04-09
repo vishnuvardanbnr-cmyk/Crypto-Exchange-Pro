@@ -13,6 +13,18 @@ function merchant(userId: string) {
   return "Trader_" + userId.slice(0, 6).toUpperCase();
 }
 
+// ─── CONFIG (public) ──────────────────────────────────────────────────────────
+
+// GET /api/p2p/config  —  returns enabled coins for P2P
+router.get("/p2p/config", async (_req, res) => {
+  try {
+    const row = await queryOne(`SELECT enabled_coins FROM p2p_settings WHERE id=1`);
+    res.json({ enabled_coins: row?.enabled_coins ?? ["USDT"] });
+  } catch {
+    res.json({ enabled_coins: ["USDT"] });
+  }
+});
+
 // ─── ADS ──────────────────────────────────────────────────────────────────────
 
 // GET /api/p2p/ads  —  browse ads (public-ish)

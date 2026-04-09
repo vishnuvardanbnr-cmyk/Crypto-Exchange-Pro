@@ -12,6 +12,37 @@ function requireAdmin(req: any, res: any): boolean {
   return true;
 }
 
+const P2P_ALL_COINS = ["USDT", "BTC", "ETH", "BNB", "SOL", "XRP"];
+
+// GET /api/admin/p2p/settings
+router.get("/admin/p2p/settings", async (req, res) => {
+  if (!requireAdmin(req, res)) return;
+  try {
+    const row = await queryOne(`SELECT enabled_coins FROM p2p_settings WHERE id=1`);
+    const enabled_coins = row?.enabled_coins ?? ["USDT"];
+    res.json({ enabled_coins, all_coins: P2P_ALL_COINS });
+  } catch (err: any) { res.status(500).json({ error: err.message }); }
+});
+
+// PATCH /api/admin/p2p/settings
+router.patch("/admin/p2p/settings", async (req, res) => {
+  if (!requireAdmin(req, res)) return;
+  const { enabled_coins } = req.body;
+  if (!Array.isArray(enabled_coins) || enabled_coins.length === 0) {
+    return res.status(400).json({ error: "enabled_coins must be a non-empty array" });
+  }
+  const valid = (enabled_coins as string[]).filter(c => P2P_ALL_COINS.includes(c));
+  if (valid.length === 0) return res.status(400).json({ error: "No valid coins provided" });
+  try {
+    await query(
+      `INSERT INTO p2p_settings (id, enabled_coins, updated_at) VALUES (1, $1, NOW())
+       ON CONFLICT (id) DO UPDATE SET enabled_coins=$1, updated_at=NOW()`,
+      [valid]
+    );
+    res.json({ ok: true, enabled_coins: valid });
+  } catch (err: any) { res.status(500).json({ error: err.message }); }
+});
+
 // GET /api/admin/p2p/stats
 router.get("/admin/p2p/stats", async (req, res) => {
   if (!requireAdmin(req, res)) return;

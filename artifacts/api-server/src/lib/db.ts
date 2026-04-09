@@ -71,6 +71,18 @@ export async function initP2P() {
       created_at TIMESTAMPTZ DEFAULT NOW()
     )
   `);
+  await query(`
+    CREATE TABLE IF NOT EXISTS p2p_settings (
+      id INTEGER PRIMARY KEY DEFAULT 1,
+      enabled_coins TEXT[] NOT NULL DEFAULT ARRAY['USDT'],
+      updated_at TIMESTAMPTZ DEFAULT NOW()
+    )
+  `);
+  await query(`
+    INSERT INTO p2p_settings (id, enabled_coins)
+    VALUES (1, ARRAY['USDT'])
+    ON CONFLICT (id) DO NOTHING
+  `);
 }
 
 export async function initTradableCoins() {
