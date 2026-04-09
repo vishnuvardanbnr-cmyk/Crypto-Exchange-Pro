@@ -823,6 +823,43 @@ function AssetActionSheet({ asset, colors, onClose, onDeposit, onWithdraw, onTra
   onSwap: () => void;
 }) {
   const { getPrice, getTicker } = useLivePrice();
+  const { checkDeposits } = useUserWallet();
+  const [checking, setChecking] = useState(false);
+  const [checkResult, setCheckResult] = useState<{ found: number; credited: number } | null>(null);
+
+  const handleCheckDeposit = async () => {
+    if (!asset) return;
+    setChecking(true);
+    setCheckResult(null);
+    try {
+      const result = await checkDeposits(asset.symbol);
+      setCheckResult({ found: result.found, credited: result.credited });
+      if (result.credited > 0) {
+        Alert.alert(
+          "Deposit Credited! 🎉",
+          `${result.credited} deposit(s) confirmed and added to your ${asset.symbol} balance.`,
+          [{ text: "Great!", style: "default" }]
+        );
+      } else if (result.found > 0) {
+        Alert.alert(
+          "Deposit Detected",
+          `${result.found} deposit(s) found and awaiting confirmations. Check again shortly.`,
+          [{ text: "OK", style: "default" }]
+        );
+      } else {
+        Alert.alert(
+          "No New Deposits",
+          `No pending ${asset.symbol} deposits found on-chain. If you just sent a transaction, please wait a few minutes and try again.`,
+          [{ text: "OK", style: "default" }]
+        );
+      }
+    } catch (e: any) {
+      Alert.alert("Error", e.message ?? "Failed to check deposits");
+    } finally {
+      setChecking(false);
+    }
+  };
+
   if (!asset) return null;
   const liveP = getPrice(asset.symbol);
   const price = liveP > 0 ? liveP : asset.livePrice ?? 0;
@@ -832,6 +869,7 @@ function AssetActionSheet({ asset, colors, onClose, onDeposit, onWithdraw, onTra
   const hasBalance = asset.balance > 0;
   const usdVal = hasBalance ? asset.balance * (price > 0 ? price : 1) : 0;
   const isStable = asset.symbol === "USDT" || asset.symbol === "USDC";
+  const coinColor = DEP_COLORS[asset.symbol] ?? asset.color ?? "#848E9C";
 
   const actions = [
     { icon: "trending-up", label: "Trade",    sublabel: "Spot market",   color: "#F0B90B", onPress: () => onTrade(asset.symbol) },
@@ -914,6 +952,39 @@ function AssetActionSheet({ asset, colors, onClose, onDeposit, onWithdraw, onTra
               </TouchableOpacity>
             ))}
           </View>
+
+          {/* Check Deposit button */}
+          <TouchableOpacity
+            onPress={handleCheckDeposit}
+            disabled={checking}
+            activeOpacity={0.8}
+            style={{
+              marginHorizontal: 16, marginBottom: 10,
+              flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10,
+              paddingVertical: 15, borderRadius: 14,
+              backgroundColor: coinColor + "15",
+              borderWidth: 1, borderColor: coinColor + "40",
+            }}
+          >
+            {checking ? (
+              <>
+                <ActivityIndicator size="small" color={coinColor} />
+                <Text style={{ fontSize: 15, fontFamily: "Inter_600SemiBold", color: coinColor }}>Scanning blockchain…</Text>
+              </>
+            ) : (
+              <>
+                <View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: coinColor + "20", alignItems: "center", justifyContent: "center" }}>
+                  <Feather name="refresh-cw" size={14} color={coinColor} />
+                </View>
+                <Text style={{ fontSize: 15, fontFamily: "Inter_600SemiBold", color: coinColor }}>Check {asset.symbol} Deposit</Text>
+                {checkResult && checkResult.credited > 0 && (
+                  <View style={{ backgroundColor: "#0ECB8120", borderRadius: 8, paddingHorizontal: 8, paddingVertical: 3 }}>
+                    <Text style={{ fontSize: 11, fontFamily: "Inter_700Bold", color: "#0ECB81" }}>+{checkResult.credited} credited</Text>
+                  </View>
+                )}
+              </>
+            )}
+          </TouchableOpacity>
 
           {/* Close button */}
           <TouchableOpacity onPress={onClose} activeOpacity={0.8}

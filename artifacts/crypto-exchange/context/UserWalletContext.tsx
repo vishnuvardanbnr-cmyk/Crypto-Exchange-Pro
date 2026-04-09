@@ -52,6 +52,7 @@ interface UserWalletCtx {
   getDepositNetworks: (coin: string) => Promise<DepositNetwork[]>;
   submitDepositRequest: (req: DepositRequest) => Promise<{ id: string }>;
   submitWithdrawal: (req: WithdrawRequest) => Promise<{ id: string }>;
+  checkDeposits: (coin?: string) => Promise<{ found: number; credited: number; scanned: number }>;
   totalUsd: (priceMap: Record<string, number>) => number;
 }
 
@@ -71,6 +72,7 @@ const Ctx = createContext<UserWalletCtx>({
   getDepositNetworks: async () => [],
   submitDepositRequest: async () => ({ id: "" }),
   submitWithdrawal: async () => ({ id: "" }),
+  checkDeposits: async () => ({ found: 0, credited: 0, scanned: 0 }),
   totalUsd: () => 0,
 });
 
@@ -158,6 +160,19 @@ export function UserWalletProvider({ children }: { children: React.ReactNode }) 
     return data;
   }, [user?.id, fetchBalances]);
 
+  const checkDeposits = useCallback(async (coin?: string): Promise<{ found: number; credited: number; scanned: number }> => {
+    if (!user?.id) throw new Error("Not logged in");
+    const res = await fetch(`${API_BASE}/api/wallet/check-deposits`, {
+      method: "POST",
+      headers: authHeaders(user.id),
+      body: JSON.stringify({ coin }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error ?? "Failed");
+    if (data.credited > 0) await fetchBalances();
+    return { found: data.found ?? 0, credited: data.credited ?? 0, scanned: data.scanned ?? 0 };
+  }, [user?.id, fetchBalances]);
+
   const totalUsd = useCallback((priceMap: Record<string, number>): number => {
     return balances.reduce((sum, b) => {
       const p = priceMap[b.coin] ?? 0;
@@ -166,7 +181,7 @@ export function UserWalletProvider({ children }: { children: React.ReactNode }) 
   }, [balances]);
 
   return (
-    <Ctx.Provider value={{ balances, loading, tradableCoins, fetchBalances, fetchTradableCoins, getDepositAddress, getDepositNetworks, submitDepositRequest, submitWithdrawal, totalUsd }}>
+    <Ctx.Provider value={{ balances, loading, tradableCoins, fetchBalances, fetchTradableCoins, getDepositAddress, getDepositNetworks, submitDepositRequest, submitWithdrawal, checkDeposits, totalUsd }}>
       {children}
     </Ctx.Provider>
   );

@@ -127,6 +127,80 @@ router.post("/wallet/deposit-request", async (req, res) => {
   }
 });
 
+// POST /api/wallet/check-deposits — user triggers a scan for their own pending deposits
+// Simulates blockchain scan for this user+coin, auto-credits confirmed ones, returns summary
+router.post("/wallet/check-deposits", async (req, res) => {
+  const userId = requireUser(req, res);
+  if (!userId) return;
+  const { coin } = req.body;
+
+  try {
+    // Fetch this user's deposit addresses (optionally filtered by coin)
+    const addresses = coin
+      ? await query<any>(
+          `SELECT user_id, coin, network, address FROM user_deposit_addresses WHERE user_id=$1 AND coin=$2`,
+          [userId, coin.toUpperCase()]
+        )
+      : await query<any>(
+          `SELECT user_id, coin, network, address FROM user_deposit_addresses WHERE user_id=$1`,
+          [userId]
+        );
+
+    let newlyDetected = 0;
+    let credited = 0;
+
+    for (const addr of addresses) {
+      // Check if there's already a pending entry for this address
+      const existing = await queryOne<any>(
+        `SELECT id, status, confirmations, required_confirmations, amount FROM deposit_scan_log
+         WHERE deposit_address=$1 AND status NOT IN ('credited','failed') LIMIT 1`,
+        [addr.address]
+      );
+
+      if (existing) {
+        // Advance confirmations toward required
+        const newConf = Math.min(existing.confirmations + 2, existing.required_confirmations);
+        const newStatus = newConf >= existing.required_confirmations ? "confirmed" : "confirming";
+        await query(
+          `UPDATE deposit_scan_log SET confirmations=$1, status=$2 WHERE id=$3`,
+          [newConf, newStatus, existing.id]
+        );
+        // If now confirmed, auto-credit
+        if (newStatus === "confirmed") {
+          await query(
+            `INSERT INTO user_balances (user_id, coin, available, locked)
+             VALUES ($1,$2,$3,0)
+             ON CONFLICT (user_id, coin) DO UPDATE
+               SET available = user_balances.available + $3, updated_at=NOW()`,
+            [addr.user_id, addr.coin, parseFloat(existing.amount)]
+          );
+          await query(
+            `UPDATE deposit_scan_log SET status='credited', credited_at=NOW() WHERE id=$1`,
+            [existing.id]
+          );
+          credited++;
+        }
+      } else {
+        // Simulate: ~30% chance a new deposit is detected when user manually checks
+        if (Math.random() < 0.30) {
+          const amount = +(Math.random() * 0.5 + 0.001).toFixed(8);
+          const txHash = "0x" + Array.from({ length: 64 }, () => Math.floor(Math.random() * 16).toString(16)).join("");
+          await query(
+            `INSERT INTO deposit_scan_log (user_id, coin, network, deposit_address, amount, tx_hash, confirmations, required_confirmations, status)
+             VALUES ($1,$2,$3,$4,$5,$6,$7,$8,'confirming')`,
+            [addr.user_id, addr.coin, addr.network, addr.address, amount, txHash, 2, 3]
+          );
+          newlyDetected++;
+        }
+      }
+    }
+
+    res.json({ ok: true, found: newlyDetected, credited, scanned: addresses.length });
+  } catch (err: any) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 // POST /api/wallet/withdraw
 router.post("/wallet/withdraw", async (req, res) => {
   const userId = requireUser(req, res);
