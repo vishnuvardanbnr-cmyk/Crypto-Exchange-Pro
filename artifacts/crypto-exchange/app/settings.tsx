@@ -16,6 +16,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme } from "@/context/ThemeContext";
 import { useAuth, AuthMethod } from "@/context/AuthContext";
+import { useBinance } from "@/context/BinanceContext";
 
 const CURRENCIES = ["USD", "EUR", "GBP", "JPY", "AUD", "CAD", "CHF", "CNY", "SGD", "INR"];
 const LANGUAGES = [
@@ -114,6 +115,39 @@ export default function SettingsScreen() {
   const [editName, setEditName] = useState(false);
   const [nameInput, setNameInput] = useState(user?.displayName ?? "");
   const [picker, setPicker] = useState<null | "currency" | "language">(null);
+  const { isConnected: binanceConnected, credentials: binanceCreds, saveCredentials, clearCredentials, testConnection } = useBinance();
+  const [showApiForm, setShowApiForm] = useState(false);
+  const [apiKey, setApiKey] = useState("");
+  const [apiSecret, setApiSecret] = useState("");
+  const [apiTesting, setApiTesting] = useState(false);
+  const [apiTestResult, setApiTestResult] = useState<{ success: boolean; msg: string } | null>(null);
+
+  const handleTestBinance = async () => {
+    if (!apiKey.trim() || !apiSecret.trim()) {
+      Alert.alert("Required", "Enter both API Key and API Secret.");
+      return;
+    }
+    setApiTesting(true);
+    setApiTestResult(null);
+    const result = await testConnection({ apiKey: apiKey.trim(), apiSecret: apiSecret.trim() });
+    setApiTesting(false);
+    if (result.success) {
+      await saveCredentials({ apiKey: apiKey.trim(), apiSecret: apiSecret.trim() });
+      setApiTestResult({ success: true, msg: `Connected! ${result.balances?.length ?? 0} asset(s) with balance.` });
+      setShowApiForm(false);
+      setApiKey("");
+      setApiSecret("");
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    } else {
+      setApiTestResult({ success: false, msg: result.error ?? "Connection failed" });
+      Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+    }
+  };
+
+  const handleDisconnectBinance = () => Alert.alert("Disconnect Binance", "Remove your Binance API credentials from this device?", [
+    { text: "Cancel", style: "cancel" },
+    { text: "Disconnect", style: "destructive", onPress: async () => { await clearCredentials(); setApiTestResult(null); setShowApiForm(false); Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning); } },
+  ]);
 
   const handleLogout = () => Alert.alert("Sign Out", "Are you sure you want to sign out?", [
     { text: "Cancel", style: "cancel" },
@@ -233,6 +267,83 @@ export default function SettingsScreen() {
             <Row icon="dollar-sign" iconColor="#F0B90B" label="Display Currency" value={user.currency} onPress={() => setPicker("currency")} />
             <Row icon="globe" iconColor="#628EEA" label="Language" value={LANGUAGES.find((l) => l.code === user.language)?.label ?? user.language} onPress={() => setPicker("language")} />
             <Row icon="moon" iconColor="#848E9C" label={scheme === "dark" ? "Switch to Light Mode" : "Switch to Dark Mode"} onPress={toggleScheme} />
+          </Section>
+
+          <Section title="TRADING API">
+            <View style={{ paddingHorizontal: 16, paddingVertical: 14, gap: 12 }}>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+                <View style={[styles.rowIcon, { backgroundColor: binanceConnected ? "#0ECB8120" : "#F0B90B20" }]}>
+                  <Feather name={binanceConnected ? "check-circle" : "link"} size={16} color={binanceConnected ? "#0ECB81" : "#F0B90B"} />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={[styles.rowLabel, { color: colors.foreground }]}>Binance API</Text>
+                  <Text style={{ fontSize: 11, fontFamily: "Inter_400Regular", color: binanceConnected ? "#0ECB81" : colors.mutedForeground }}>
+                    {binanceConnected ? `Connected · ${binanceCreds?.apiKey.slice(0, 6)}…` : "Not connected"}
+                  </Text>
+                </View>
+                {binanceConnected ? (
+                  <TouchableOpacity style={[styles.linkBtn, { backgroundColor: "#F6465D15" }]} onPress={handleDisconnectBinance}>
+                    <Text style={[styles.linkBtnText, { color: "#F6465D" }]}>Disconnect</Text>
+                  </TouchableOpacity>
+                ) : (
+                  <TouchableOpacity style={[styles.linkBtn, { backgroundColor: colors.primary + "15" }]} onPress={() => { setShowApiForm((v) => !v); setApiTestResult(null); }}>
+                    <Text style={[styles.linkBtnText, { color: colors.primary }]}>{showApiForm ? "Cancel" : "Connect"}</Text>
+                  </TouchableOpacity>
+                )}
+              </View>
+
+              {showApiForm && !binanceConnected && (
+                <View style={{ gap: 8 }}>
+                  <View style={[{ borderRadius: 10, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: colors.background, paddingHorizontal: 12, paddingVertical: 8 }]}>
+                    <Text style={{ fontSize: 10, fontFamily: "Inter_600SemiBold", color: colors.mutedForeground, marginBottom: 2 }}>API KEY</Text>
+                    <TextInput
+                      style={{ fontSize: 13, fontFamily: "Inter_400Regular", color: colors.foreground }}
+                      placeholder="Paste your Binance API key"
+                      placeholderTextColor={colors.mutedForeground}
+                      value={apiKey}
+                      onChangeText={setApiKey}
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                    />
+                  </View>
+                  <View style={[{ borderRadius: 10, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: colors.background, paddingHorizontal: 12, paddingVertical: 8 }]}>
+                    <Text style={{ fontSize: 10, fontFamily: "Inter_600SemiBold", color: colors.mutedForeground, marginBottom: 2 }}>API SECRET</Text>
+                    <TextInput
+                      style={{ fontSize: 13, fontFamily: "Inter_400Regular", color: colors.foreground }}
+                      placeholder="Paste your Binance API secret"
+                      placeholderTextColor={colors.mutedForeground}
+                      value={apiSecret}
+                      onChangeText={setApiSecret}
+                      secureTextEntry
+                      autoCapitalize="none"
+                      autoCorrect={false}
+                    />
+                  </View>
+                  <TouchableOpacity
+                    style={[{ borderRadius: 10, paddingVertical: 12, alignItems: "center", backgroundColor: colors.primary }, apiTesting && { opacity: 0.65 }]}
+                    onPress={handleTestBinance}
+                    disabled={apiTesting}
+                    activeOpacity={0.85}
+                  >
+                    <Text style={{ fontSize: 14, fontFamily: "Inter_700Bold", color: colors.primaryForeground }}>
+                      {apiTesting ? "Connecting…" : "Test & Connect"}
+                    </Text>
+                  </TouchableOpacity>
+                  {apiTestResult && (
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                      <Feather name={apiTestResult.success ? "check-circle" : "alert-circle"} size={13} color={apiTestResult.success ? "#0ECB81" : "#F6465D"} />
+                      <Text style={{ fontSize: 12, fontFamily: "Inter_400Regular", color: apiTestResult.success ? "#0ECB81" : "#F6465D", flex: 1 }}>{apiTestResult.msg}</Text>
+                    </View>
+                  )}
+                  <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 6, backgroundColor: "#F0B90B10", borderRadius: 8, padding: 8 }}>
+                    <Feather name="alert-triangle" size={12} color="#F0B90B" style={{ marginTop: 1 }} />
+                    <Text style={{ fontSize: 11, fontFamily: "Inter_400Regular", color: colors.mutedForeground, flex: 1, lineHeight: 16 }}>
+                      Use a read+trade only key. Never enable withdrawals. Your secret is stored only on this device.
+                    </Text>
+                  </View>
+                </View>
+              )}
+            </View>
           </Section>
 
           <Section title="SUPPORT & LEGAL">

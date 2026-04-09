@@ -3,6 +3,7 @@ import * as Haptics from "expo-haptics";
 import { useRouter, useFocusEffect } from "expo-router";
 import React, { useCallback, useRef, useState } from "react";
 import {
+  ActivityIndicator,
   Alert,
   Modal,
   Platform,
@@ -21,6 +22,7 @@ import { useAuth } from "@/context/AuthContext";
 import { useNotifications } from "@/context/NotificationsContext";
 import CoinLogo from "@/components/CoinLogo";
 import CreateDexWallet from "@/components/CreateDexWallet";
+import { useBinance, BinanceBalance } from "@/context/BinanceContext";
 
 type WalletTab = "CEX" | "DEX";
 
@@ -47,6 +49,20 @@ export default function WalletScreen() {
   const [hideBalance, setHideBalance] = useState(false);
   const [showDeposit, setShowDeposit] = useState(false);
   const [showWithdraw, setShowWithdraw] = useState(false);
+  const { isConnected: binanceConnected, getAccount } = useBinance();
+  const [binanceBalances, setBinanceBalances] = useState<BinanceBalance[]>([]);
+  const [binanceLoading, setBinanceLoading] = useState(false);
+  const [binanceFetched, setBinanceFetched] = useState(false);
+
+  useFocusEffect(useCallback(() => {
+    if (!binanceConnected) { setBinanceBalances([]); setBinanceFetched(false); return; }
+    setBinanceLoading(true);
+    getAccount().then((acct) => {
+      setBinanceLoading(false);
+      setBinanceFetched(true);
+      if (acct) setBinanceBalances(acct.balances);
+    });
+  }, [binanceConnected, getAccount]));
 
   const liveCexTotal = cexBalances.reduce((sum, coin) => {
     const lp = getPrice(coin.symbol);
@@ -317,6 +333,58 @@ export default function WalletScreen() {
                 );
               })}
             </View>
+          )}
+
+          {binanceConnected && (
+            <>
+              <View style={[styles.sectionHeader, { marginTop: 16 }]}>
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                  <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: "#0ECB81" }} />
+                  <Text style={[styles.sectionTitle, { color: colors.mutedForeground }]}>BINANCE LIVE BALANCES</Text>
+                </View>
+                {binanceLoading && <ActivityIndicator size="small" color={colors.primary} />}
+              </View>
+              {binanceFetched && binanceBalances.length === 0 ? (
+                <View style={{ marginHorizontal: 16, padding: 20, alignItems: "center", backgroundColor: colors.card, borderRadius: 16 }}>
+                  <Text style={{ color: colors.mutedForeground, fontSize: 13, fontFamily: "Inter_400Regular" }}>No non-zero balances found on your Binance account.</Text>
+                </View>
+              ) : (
+                <View style={[styles.assetList, { backgroundColor: colors.card, marginHorizontal: 16, borderRadius: 16 }]}>
+                  {binanceBalances.map((b, index) => {
+                    const lp = getPrice(b.asset);
+                    const freeAmt = parseFloat(b.free);
+                    const lockedAmt = parseFloat(b.locked);
+                    const totalAmt = freeAmt + lockedAmt;
+                    const usdVal = lp > 0 ? totalAmt * lp : 0;
+                    return (
+                      <View key={b.asset} style={[styles.assetItem, { borderBottomColor: colors.border }, index < binanceBalances.length - 1 && styles.assetBorder]}>
+                        <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: colors.secondary, alignItems: "center", justifyContent: "center" }}>
+                          <Text style={{ fontSize: 12, fontFamily: "Inter_700Bold", color: colors.foreground }}>{b.asset.slice(0, 3)}</Text>
+                        </View>
+                        <View style={{ flex: 1, gap: 3 }}>
+                          <View style={styles.assetTopRow}>
+                            <Text style={[styles.assetSymbol, { color: colors.foreground }]}>{b.asset}</Text>
+                            <Text style={[styles.assetUsd, { color: colors.foreground }]}>
+                              {hideBalance ? "••••" : usdVal > 0 ? `$${usdVal.toFixed(2)}` : "—"}
+                            </Text>
+                          </View>
+                          <View style={styles.assetBottomRow}>
+                            <Text style={[styles.assetBalance, { color: colors.mutedForeground }]}>
+                              {hideBalance ? "•••" : `${freeAmt.toFixed(6)} free`}
+                            </Text>
+                            {lockedAmt > 0 && (
+                              <Text style={{ fontSize: 11, fontFamily: "Inter_400Regular", color: "#F0B90B" }}>
+                                {lockedAmt.toFixed(6)} locked
+                              </Text>
+                            )}
+                          </View>
+                        </View>
+                      </View>
+                    );
+                  })}
+                </View>
+              )}
+            </>
           )}
 
           {transactions.length > 0 && (

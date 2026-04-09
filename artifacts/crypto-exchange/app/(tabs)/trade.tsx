@@ -21,6 +21,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme } from "@/context/ThemeContext";
 import { useWallet, COIN_PRICES } from "@/context/WalletContext";
 import { useLivePrice } from "@/context/LivePriceContext";
+import { useBinance } from "@/context/BinanceContext";
 import { MARKET_DATA, formatPrice, OrderBookEntry } from "@/data/marketData";
 import PriceChart from "@/components/PriceChart";
 import CoinLogo from "@/components/CoinLogo";
@@ -82,6 +83,8 @@ export default function TradeScreen() {
   const params = useLocalSearchParams<{ symbol?: string }>();
   const { cexBalances, buyCoin, sellCoin } = useWallet();
   const { getTicker, connected } = useLivePrice();
+  const { isConnected: binanceConnected, placeOrder: binancePlaceOrder } = useBinance();
+  const [tradingLive, setTradingLive] = useState(false);
   const topPad = Platform.OS === "web" ? 67 : insets.top;
 
   const initialBase = params.symbol ?? "BTC";
@@ -168,9 +171,63 @@ export default function TradeScreen() {
   const usdTotal = numAmount * execPrice;
   const fee = usdTotal * 0.001;
 
-  const handleTrade = () => {
+  const handleTrade = async () => {
     if (numAmount <= 0) { Alert.alert("Enter Amount"); return; }
     const isMarket = orderType === "Market";
+
+    if (binanceConnected) {
+      setTradingLive(true);
+      try {
+        const binanceType = orderType === "Stop" ? "STOP_LOSS_LIMIT" : orderType.toUpperCase() as "MARKET" | "LIMIT";
+        const params: Parameters<typeof binancePlaceOrder>[0] = {
+          symbol: `${selectedBase}USDT`,
+          side: side === "Buy" ? "BUY" : "SELL",
+          type: binanceType,
+          quantity: numAmount.toFixed(6),
+        };
+        if (orderType === "Limit" || orderType === "Stop") {
+          params.price = execPrice.toFixed(2);
+          params.timeInForce = "GTC";
+        }
+        if (orderType === "Stop") {
+          params.stopPrice = (parseFloat(limitPrice) * 0.995).toFixed(2);
+        }
+        const result = await binancePlaceOrder(params);
+        setTradingLive(false);
+        if ("error" in result) {
+          Alert.alert("Order Failed", result.error);
+          Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+          return;
+        }
+        const newOrder: TradeOrder = {
+          id: String(result.orderId),
+          pair: `${selectedBase}/USDT`,
+          side,
+          type: orderType,
+          amount: numAmount,
+          price: execPrice,
+          total: usdTotal,
+          fee,
+          status: result.status === "FILLED" ? "filled" : "open",
+          timestamp: result.transactTime ?? Date.now(),
+        };
+        saveOrders([newOrder, ...orders]);
+        Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        Alert.alert(
+          result.status === "FILLED" ? "Order Filled (Live)" : "Order Placed (Live)",
+          `${side} ${numAmount} ${selectedBase} at $${formatPrice(execPrice)}\n\nOrder ID: ${result.orderId}`
+        );
+        setAmount("");
+        setLimitPrice("");
+        if (result.status !== "FILLED") setOrderTab("open");
+        return;
+      } catch (err) {
+        setTradingLive(false);
+        Alert.alert("Error", String(err));
+        return;
+      }
+    }
+
     if (isMarket) {
       if (side === "Buy") {
         if (!usdt || usdt.balance < usdTotal + fee) { Alert.alert("Insufficient USDT", `Need $${(usdTotal + fee).toFixed(2)} USDT.`); return; }
@@ -499,12 +556,24 @@ export default function TradeScreen() {
             <Text style={[styles.balInfoText, { color: colors.mutedForeground }]}>{selectedBase}: {(baseCoin?.balance ?? 0).toFixed(6)}</Text>
           </View>
 
+          {binanceConnected && (
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: "#F0B90B12", borderRadius: 8, paddingHorizontal: 10, paddingVertical: 6, marginBottom: 8, alignSelf: "stretch" }}>
+              <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: "#0ECB81" }} />
+              <Text style={{ fontSize: 11, fontFamily: "Inter_600SemiBold", color: "#F0B90B" }}>Live Binance Trading</Text>
+              <Text style={{ fontSize: 11, fontFamily: "Inter_400Regular", color: colors.mutedForeground, marginLeft: 2 }}>· Orders execute on your account</Text>
+            </View>
+          )}
+
           <TouchableOpacity
-            style={[styles.tradeBtn, { backgroundColor: side === "Buy" ? "#00C087" : "#FF4B4B" }]}
+            style={[styles.tradeBtn, { backgroundColor: side === "Buy" ? "#00C087" : "#FF4B4B", opacity: tradingLive ? 0.7 : 1 }]}
             onPress={handleTrade}
             activeOpacity={0.88}
+            disabled={tradingLive}
           >
-            <Text style={styles.tradeBtnText}>{side} {selectedBase}</Text>
+            {tradingLive
+              ? <ActivityIndicator color="#fff" size="small" />
+              : <Text style={styles.tradeBtnText}>{side} {selectedBase}{binanceConnected ? " (Live)" : ""}</Text>
+            }
           </TouchableOpacity>
         </View>
 
