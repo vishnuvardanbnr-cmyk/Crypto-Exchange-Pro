@@ -32,20 +32,22 @@ router.get("/p2p/ads", async (req, res) => {
   const { type, coin, payment, limit = "30", offset = "0" } = req.query as any;
   try {
     let sql = `
-      SELECT id, user_id, type, coin, fiat_currency,
-             CAST(price AS FLOAT) as price,
-             CAST(min_amount AS FLOAT) as min_amount,
-             CAST(max_amount AS FLOAT) as max_amount,
-             CAST(available_amount AS FLOAT) as available_amount,
-             payment_methods, terms, status, created_at
-      FROM p2p_ads
-      WHERE status = 'active'
+      SELECT pa.id, pa.user_id, pa.type, pa.coin, pa.fiat_currency,
+             CAST(pa.price AS FLOAT) as price,
+             CAST(pa.min_amount AS FLOAT) as min_amount,
+             CAST(pa.max_amount AS FLOAT) as max_amount,
+             CAST(pa.available_amount AS FLOAT) as available_amount,
+             pa.payment_methods, pa.terms, pa.status, pa.created_at,
+             (pv.user_id IS NOT NULL) as verified
+      FROM p2p_ads pa
+      LEFT JOIN p2p_verified_users pv ON pa.user_id = pv.user_id
+      WHERE pa.status = 'active'
     `;
     const params: any[] = [];
-    if (type) { params.push(type); sql += ` AND type = $${params.length}`; }
-    if (coin) { params.push(coin.toUpperCase()); sql += ` AND coin = $${params.length}`; }
-    if (payment) { params.push(payment); sql += ` AND $${params.length} = ANY(payment_methods)`; }
-    sql += ` ORDER BY created_at DESC LIMIT $${params.length + 1} OFFSET $${params.length + 2}`;
+    if (type) { params.push(type); sql += ` AND pa.type = $${params.length}`; }
+    if (coin) { params.push(coin.toUpperCase()); sql += ` AND pa.coin = $${params.length}`; }
+    if (payment) { params.push(payment); sql += ` AND $${params.length} = ANY(pa.payment_methods)`; }
+    sql += ` ORDER BY pv.user_id IS NOT NULL DESC, pa.created_at DESC LIMIT $${params.length + 1} OFFSET $${params.length + 2}`;
     params.push(parseInt(limit), parseInt(offset));
     const rows = await query(sql, params);
     res.json({

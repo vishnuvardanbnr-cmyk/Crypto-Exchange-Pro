@@ -48,6 +48,7 @@ type P2PAd = {
   fiat_currency: string; price: number; min_amount: number; max_amount: number;
   available_amount: number; payment_methods: string[]; terms?: string;
   status: string; merchant: string; orders: number; completion: string;
+  verified?: boolean;
 };
 
 type P2POrder = {
@@ -180,7 +181,7 @@ function BrowseView({ userId, colors, onOrderOpen }: { userId: string; colors: a
         <View style={{ height: 46, justifyContent: "center" }}>
           <ScrollView horizontal showsHorizontalScrollIndicator={false}
             contentContainerStyle={{ paddingHorizontal: 14, gap: 8, alignItems: "center" }}>
-            {P2P_COINS.map(c => {
+            {P2P_ALL_COINS.map(c => {
               const cc = COIN_COLORS[c] ?? "#848E9C";
               const active = coin === c;
               return (
@@ -306,15 +307,35 @@ function AdCard({ ad, side, colors, userId, isLast, onPress }:
       <View style={{ flexDirection: "row", alignItems: "flex-start" }}>
         {/* Left: avatar + info */}
         <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 10, flex: 1 }}>
-          <View style={{ width: 34, height: 34, borderRadius: 17,
-            backgroundColor: coinColor + "25", alignItems: "center", justifyContent: "center",
-            borderWidth: 1, borderColor: coinColor + "40" }}>
-            <Text style={{ fontSize: 12, fontFamily: "Inter_700Bold", color: coinColor }}>{initials}</Text>
+          {/* Avatar — gold ring for verified */}
+          <View style={{ position: "relative" }}>
+            <View style={{ width: 34, height: 34, borderRadius: 17,
+              backgroundColor: coinColor + "25", alignItems: "center", justifyContent: "center",
+              borderWidth: ad.verified ? 1.5 : 1,
+              borderColor: ad.verified ? "#F0B90B" : coinColor + "40" }}>
+              <Text style={{ fontSize: 12, fontFamily: "Inter_700Bold", color: coinColor }}>{initials}</Text>
+            </View>
+            {ad.verified && (
+              <View style={{ position: "absolute", bottom: -3, right: -4,
+                width: 14, height: 14, borderRadius: 7,
+                backgroundColor: "#F0B90B", alignItems: "center", justifyContent: "center",
+                borderWidth: 1.5, borderColor: colors.card }}>
+                <Feather name="check" size={8} color="#000" />
+              </View>
+            )}
           </View>
           <View style={{ flex: 1, paddingTop: 1 }}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
               <Text style={{ fontSize: 13, fontFamily: "Inter_600SemiBold", color: colors.foreground }}>{ad.merchant}</Text>
-              <Feather name="check-circle" size={11} color={colors.primary} />
+              {ad.verified && (
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 3,
+                  backgroundColor: "#F0B90B18", borderRadius: 5,
+                  paddingHorizontal: 5, paddingVertical: 2,
+                  borderWidth: 0.5, borderColor: "#F0B90B60" }}>
+                  <Feather name="shield" size={9} color="#F0B90B" />
+                  <Text style={{ fontSize: 9, fontFamily: "Inter_700Bold", color: "#F0B90B", letterSpacing: 0.3 }}>VERIFIED</Text>
+                </View>
+              )}
               {isOwn && (
                 <View style={{ backgroundColor: "#F0B90B20", borderRadius: 4, paddingHorizontal: 5, paddingVertical: 1 }}>
                   <Text style={{ fontSize: 9, fontFamily: "Inter_700Bold", color: "#F0B90B" }}>YOU</Text>
@@ -593,7 +614,7 @@ function CreateAdModal({ userId, colors, onClose, onSuccess }: { userId: string;
           <View style={{ backgroundColor: colors.card, borderRadius: 16, padding: 16, gap: 10 }}>
             <Text style={[s.label, { color: colors.mutedForeground }]}>COIN</Text>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8 }}>
-              {P2P_COINS.map(c => (
+              {P2P_ALL_COINS.map(c => (
                 <TouchableOpacity key={c} onPress={() => setCoin(c)}
                   style={{ paddingHorizontal: 16, paddingVertical: 8, borderRadius: 20,
                     backgroundColor: coin === c ? (COIN_COLORS[c] ?? colors.primary) + "22" : colors.secondary,

@@ -83,6 +83,13 @@ export async function initP2P() {
     VALUES (1, ARRAY['USDT'])
     ON CONFLICT (id) DO NOTHING
   `);
+  await query(`
+    CREATE TABLE IF NOT EXISTS p2p_verified_users (
+      user_id VARCHAR(255) PRIMARY KEY,
+      note TEXT,
+      verified_at TIMESTAMPTZ DEFAULT NOW()
+    )
+  `);
 }
 
 export async function initTradableCoins() {

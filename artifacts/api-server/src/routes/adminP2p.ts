@@ -43,6 +43,40 @@ router.patch("/admin/p2p/settings", async (req, res) => {
   } catch (err: any) { res.status(500).json({ error: err.message }); }
 });
 
+// ─── VERIFIED USERS ───────────────────────────────────────────────────────────
+
+// GET /api/admin/p2p/verified-users
+router.get("/admin/p2p/verified-users", async (req, res) => {
+  if (!requireAdmin(req, res)) return;
+  try {
+    const rows = await query(`SELECT user_id, note, verified_at FROM p2p_verified_users ORDER BY verified_at DESC`);
+    res.json({ users: rows });
+  } catch (err: any) { res.status(500).json({ error: err.message }); }
+});
+
+// POST /api/admin/p2p/users/:userId/verify
+router.post("/admin/p2p/users/:userId/verify", async (req, res) => {
+  if (!requireAdmin(req, res)) return;
+  const { note } = req.body;
+  try {
+    await query(
+      `INSERT INTO p2p_verified_users (user_id, note) VALUES ($1, $2)
+       ON CONFLICT (user_id) DO UPDATE SET note=$2, verified_at=NOW()`,
+      [req.params.userId, note ?? null]
+    );
+    res.json({ ok: true });
+  } catch (err: any) { res.status(500).json({ error: err.message }); }
+});
+
+// DELETE /api/admin/p2p/users/:userId/verify
+router.delete("/admin/p2p/users/:userId/verify", async (req, res) => {
+  if (!requireAdmin(req, res)) return;
+  try {
+    await query(`DELETE FROM p2p_verified_users WHERE user_id=$1`, [req.params.userId]);
+    res.json({ ok: true });
+  } catch (err: any) { res.status(500).json({ error: err.message }); }
+});
+
 // GET /api/admin/p2p/stats
 router.get("/admin/p2p/stats", async (req, res) => {
   if (!requireAdmin(req, res)) return;

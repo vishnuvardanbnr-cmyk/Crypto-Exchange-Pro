@@ -41,7 +41,7 @@ type WithdrawalRow = { id: number; user_id: string; coin: string; amount: string
 type AddressRow = { id: number; coin: string; network: string; address: string; memo?: string; label?: string };
 type UserAddressRow = { id: number; user_id: string; coin: string; network: string; address: string; memo?: string; created_at: string };
 
-type Panel = "menu" | "credit" | "tradableCoins" | "userAddresses" | "addresses" | "deposits" | "withdrawals" | "p2pAds" | "p2pOrders";
+type Panel = "menu" | "credit" | "tradableCoins" | "userAddresses" | "addresses" | "deposits" | "withdrawals" | "p2pAds" | "p2pOrders" | "p2pVerified";
 
 export default function AdminScreen() {
   const { colors } = useTheme();
@@ -116,6 +116,7 @@ export default function AdminScreen() {
   if (panel === "withdrawals") return <WithdrawalsPanel colors={colors} insets={insets} onBack={() => setPanel("menu")} topPad={topPad} />;
   if (panel === "p2pAds") return <P2PAdsPanel colors={colors} insets={insets} onBack={() => setPanel("menu")} topPad={topPad} />;
   if (panel === "p2pOrders") return <P2POrdersPanel colors={colors} insets={insets} onBack={() => setPanel("menu")} topPad={topPad} />;
+  if (panel === "p2pVerified") return <P2PVerifiedPanel colors={colors} insets={insets} onBack={() => setPanel("menu")} topPad={topPad} />;
 
   return (
     <View style={[styles.screen, { backgroundColor: colors.background }]}>
@@ -138,6 +139,7 @@ export default function AdminScreen() {
         <MenuCard icon="arrow-down-circle" iconColor="#628EEA" title="Deposit Requests" desc="View user deposit submissions" onPress={() => setPanel("deposits")} colors={colors} />
         <MenuCard icon="arrow-up-circle" iconColor="#9945FF" title="Withdrawal Requests" desc="View and process withdrawal requests" onPress={() => setPanel("withdrawals")} colors={colors} />
         <Text style={[styles.sectionLabel, { color: colors.mutedForeground, marginTop: 8 }]}>P2P TRADING</Text>
+        <MenuCard icon="shield" iconColor="#F0B90B" title="Verified Traders" desc="Grant or revoke the verified badge for P2P merchants" onPress={() => setPanel("p2pVerified")} colors={colors} />
         <MenuCard icon="users" iconColor="#F0B90B" title="P2P Ads" desc="View, pause or remove all P2P advertisements" onPress={() => setPanel("p2pAds")} colors={colors} />
         <MenuCard icon="list" iconColor="#0ECB81" title="P2P Orders & Disputes" desc="Monitor orders and resolve active disputes" onPress={() => setPanel("p2pOrders")} colors={colors} />
       </ScrollView>
@@ -902,6 +904,157 @@ function P2POrdersPanel({ colors, insets, onBack, topPad }: any) {
             );
           })
         }
+      </ScrollView>
+    </View>
+  );
+}
+
+// ─── P2P Verified Traders Panel ───────────────────────────────────────────────
+function P2PVerifiedPanel({ colors, insets, onBack, topPad }: any) {
+  const [users, setUsers] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [userId, setUserId] = useState("");
+  const [note, setNote] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [revoking, setRevoking] = useState<string | null>(null);
+
+  const load = async () => {
+    setLoading(true);
+    try {
+      const r = await adminFetch("/api/admin/p2p/verified-users");
+      const d = await r.json();
+      setUsers(d.users ?? []);
+    } catch { setUsers([]); } finally { setLoading(false); }
+  };
+
+  useEffect(() => { load(); }, []);
+
+  const verify = async () => {
+    if (!userId.trim()) return Alert.alert("Error", "Enter a User ID");
+    setSaving(true);
+    try {
+      const r = await adminFetch(`/api/admin/p2p/users/${userId.trim()}/verify`, {
+        method: "POST", body: JSON.stringify({ note: note.trim() || null }),
+      });
+      const d = await r.json();
+      if (d.ok) { setUserId(""); setNote(""); load(); Alert.alert("Done", "Trader verified successfully"); }
+      else Alert.alert("Error", d.error ?? "Failed");
+    } catch { Alert.alert("Error", "Network error"); } finally { setSaving(false); }
+  };
+
+  const revoke = async (uid: string) => {
+    Alert.alert("Revoke Verification", `Remove verified badge from ${uid.slice(0,12)}…?`, [
+      { text: "Cancel", style: "cancel" },
+      { text: "Revoke", style: "destructive", onPress: async () => {
+        setRevoking(uid);
+        try {
+          await adminFetch(`/api/admin/p2p/users/${uid}/verify`, { method: "DELETE" });
+          load();
+        } finally { setRevoking(null); }
+      }},
+    ]);
+  };
+
+  return (
+    <View style={[styles.screen, { backgroundColor: colors.background }]}>
+      <View style={[styles.header, { paddingTop: topPad, backgroundColor: colors.card, borderBottomColor: colors.border }]}>
+        <TouchableOpacity onPress={onBack} style={styles.backBtn}>
+          <Feather name="arrow-left" size={20} color={colors.foreground} />
+        </TouchableOpacity>
+        <Text style={[styles.headerTitle, { color: colors.foreground }]}>Verified Traders</Text>
+        <View style={styles.backBtn} />
+      </View>
+
+      <ScrollView contentContainerStyle={{ padding: 16, gap: 14 }}>
+        {/* Grant form */}
+        <View style={{ backgroundColor: colors.card, borderRadius: 16, padding: 16, gap: 12,
+          borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+            <View style={{ width: 32, height: 32, borderRadius: 10, backgroundColor: "#F0B90B18", alignItems: "center", justifyContent: "center" }}>
+              <Feather name="shield" size={16} color="#F0B90B" />
+            </View>
+            <Text style={{ fontSize: 15, fontFamily: "Inter_700Bold", color: colors.foreground }}>Grant Verified Badge</Text>
+          </View>
+          <Text style={{ fontSize: 12, fontFamily: "Inter_400Regular", color: colors.mutedForeground, lineHeight: 18 }}>
+            Enter the full User ID of the trader to mark them as a verified merchant. The badge will appear next to their name in all P2P listings.
+          </Text>
+          <View style={[styles.inputGroup, { backgroundColor: colors.background, borderColor: colors.border }]}>
+            <Text style={[styles.inputLabel, { color: colors.mutedForeground }]}>USER ID</Text>
+            <TextInput
+              style={[styles.inputField, { color: colors.foreground }]}
+              placeholder="e.g. abc123..."
+              placeholderTextColor={colors.mutedForeground}
+              value={userId}
+              onChangeText={setUserId}
+              autoCapitalize="none"
+              autoCorrect={false}
+            />
+          </View>
+          <View style={[styles.inputGroup, { backgroundColor: colors.background, borderColor: colors.border }]}>
+            <Text style={[styles.inputLabel, { color: colors.mutedForeground }]}>NOTE (optional)</Text>
+            <TextInput
+              style={[styles.inputField, { color: colors.foreground }]}
+              placeholder="e.g. KYC verified, high-volume trader"
+              placeholderTextColor={colors.mutedForeground}
+              value={note}
+              onChangeText={setNote}
+            />
+          </View>
+          <TouchableOpacity onPress={verify} disabled={saving}
+            style={[styles.btn, { backgroundColor: "#F0B90B", opacity: saving ? 0.6 : 1 }]}>
+            {saving ? <ActivityIndicator color="#000" size="small" /> : <Feather name="shield" size={16} color="#000" />}
+            <Text style={{ fontSize: 15, fontFamily: "Inter_700Bold", color: "#000" }}>
+              {saving ? "Verifying…" : "Verify Trader"}
+            </Text>
+          </TouchableOpacity>
+        </View>
+
+        {/* Verified list */}
+        <Text style={[styles.sectionLabel, { color: colors.mutedForeground, marginLeft: 4 }]}>
+          VERIFIED TRADERS · {users.length}
+        </Text>
+
+        {loading ? (
+          <View style={{ alignItems: "center", paddingVertical: 32 }}>
+            <ActivityIndicator color={colors.primary} />
+          </View>
+        ) : users.length === 0 ? (
+          <View style={{ alignItems: "center", paddingVertical: 40, gap: 10 }}>
+            <Feather name="shield-off" size={36} color={colors.border} />
+            <Text style={{ fontSize: 14, fontFamily: "Inter_400Regular", color: colors.mutedForeground }}>No verified traders yet</Text>
+          </View>
+        ) : users.map((u) => (
+          <View key={u.user_id} style={{ backgroundColor: colors.card, borderRadius: 14, padding: 14,
+            borderWidth: StyleSheet.hairlineWidth, borderColor: "#F0B90B40", flexDirection: "row", alignItems: "center", gap: 12 }}>
+            <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: "#F0B90B20",
+              alignItems: "center", justifyContent: "center", borderWidth: 1.5, borderColor: "#F0B90B" }}>
+              <Feather name="shield" size={18} color="#F0B90B" />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={{ fontSize: 13, fontFamily: "Inter_600SemiBold", color: colors.foreground }}>
+                {"Trader_" + u.user_id.slice(0, 6).toUpperCase()}
+              </Text>
+              <Text style={{ fontSize: 11, fontFamily: "Inter_400Regular", color: colors.mutedForeground }}>
+                {u.user_id.slice(0, 18)}…
+              </Text>
+              {u.note && (
+                <Text style={{ fontSize: 11, fontFamily: "Inter_400Regular", color: colors.mutedForeground, marginTop: 2 }}>
+                  {u.note}
+                </Text>
+              )}
+              <Text style={{ fontSize: 10, fontFamily: "Inter_400Regular", color: colors.mutedForeground, marginTop: 2 }}>
+                Since {new Date(u.verified_at).toLocaleDateString()}
+              </Text>
+            </View>
+            <TouchableOpacity onPress={() => revoke(u.user_id)} disabled={revoking === u.user_id}
+              style={{ backgroundColor: "#F6465D18", borderRadius: 8, paddingHorizontal: 10, paddingVertical: 7,
+                borderWidth: 1, borderColor: "#F6465D40" }}>
+              {revoking === u.user_id
+                ? <ActivityIndicator size="small" color="#F6465D" />
+                : <Text style={{ fontSize: 12, fontFamily: "Inter_600SemiBold", color: "#F6465D" }}>Revoke</Text>}
+            </TouchableOpacity>
+          </View>
+        ))}
       </ScrollView>
     </View>
   );
