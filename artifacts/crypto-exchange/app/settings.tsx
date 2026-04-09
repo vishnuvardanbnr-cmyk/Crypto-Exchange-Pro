@@ -450,6 +450,10 @@ export default function SettingsScreen() {
             </View>
           </Section>
 
+          <Section title="ADMIN">
+            <Row icon="shield" iconColor="#F0B90B" label="Admin Panel" onPress={() => router.push("/admin")} />
+          </Section>
+
           <Section title="SUPPORT & LEGAL">
             <Row icon="message-circle" iconColor="#628EEA" label="Contact Support" onPress={() => router.push("/support")} />
             <Row icon="file-text" iconColor="#9945FF" label="Terms & Conditions" onPress={() => router.push("/terms")} />

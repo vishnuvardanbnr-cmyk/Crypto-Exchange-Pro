@@ -7,6 +7,8 @@ import supportRouter from "./support";
 import klinesRouter from "./klines";
 import binanceRouter from "./binance";
 import krakenRouter from "./kraken";
+import walletRouter from "./wallet";
+import adminWalletRouter from "./adminWallet";
 
 const router: IRouter = Router();
 
@@ -18,5 +20,7 @@ router.use(supportRouter);
 router.use(klinesRouter);
 router.use(binanceRouter);
 router.use(krakenRouter);
+router.use(walletRouter);
+router.use(adminWalletRouter);
 
 export default router;

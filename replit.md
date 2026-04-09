@@ -31,9 +31,27 @@ See the `pnpm-workspace` skill for workspace structure, TypeScript setup, and pa
 ### CryptoX Exchange (`artifacts/crypto-exchange`)
 - Expo/React Native mobile app with 5 tabs: Markets, Trade, Swap, Earn, Wallet
 - Professional dark-theme Binance-style UI
-- AsyncStorage persistence key: `wallet_state_v2`
 - DEX wallet flow: seed phrase generation → verification → activation
-- CEX wallet with 15 initial coin balances
+- CEX wallet: real custodial system backed by PostgreSQL
+
+#### Real Custodial Wallet System
+- `context/UserWalletContext.tsx` — fetches real DB balances, deposit address, networks, submit deposit/withdrawal
+- **DB tables**: `user_balances`, `admin_deposit_addresses`, `deposit_requests`, `withdrawal_requests`
+- **API routes**: `GET /api/wallet/balances`, `GET /api/wallet/deposit-address/:coin`, `GET /api/wallet/deposit-networks/:coin`, `POST /api/wallet/deposit-request`, `POST /api/wallet/withdraw`
+- CEX Wallet tab shows real balances from DB, sorted by USD value descending
+- Deposit modal: coin → network → admin address with copy button (multi-step)
+- Withdraw modal: uses real `submitWithdrawal`, deducts from locked balance
+- Auth: `x-user-id` header (user's ID from AsyncStorage)
+
+#### Admin Panel (`app/admin.tsx`)
+- Accessible via Settings → Admin Panel
+- Key-gated (`cryptox-admin-2024`)
+- **Credit User Balance**: credit any coin to any user ID immediately
+- **Deposit Addresses**: list + add admin wallet addresses per coin/network (upsert)
+- **Deposit Requests**: view all user deposit submissions
+- **Withdrawal Requests**: view + approve (moves to `approved` status, deducts locked balance)
+- Admin API: `POST /api/admin/credit`, `GET|POST /api/admin/deposit-addresses`, `GET /api/admin/deposits`, `GET /api/admin/withdrawals`, `POST /api/admin/withdrawals/:id/approve`
+- Admin key: `cryptox-admin-2024` (header: `X-Admin-Key`)
 
 #### Auth System (`context/AuthContext.tsx`, `app/auth.tsx`)
 - Single auth page: shows login or register based on user state toggle
@@ -61,6 +79,7 @@ See the `pnpm-workspace` skill for workspace structure, TypeScript setup, and pa
 - Security: 2FA toggle, change password, login history
 - Linked Accounts: link/unlink email, Google, Apple, Phone
 - Preferences: currency picker (10 currencies), language picker (8 languages)
+- Admin Panel link (gated by admin key)
 - Sign out with confirmation
 
 #### Terms & Conditions (`app/terms.tsx`)
