@@ -18,6 +18,8 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme } from "@/context/ThemeContext";
 import { useWallet, COIN_PRICES } from "@/context/WalletContext";
+import { useUserWallet } from "@/context/UserWalletContext";
+import { useAuth } from "@/context/AuthContext";
 import { useLivePrice } from "@/context/LivePriceContext";
 import { MARKET_DATA, formatPrice } from "@/data/marketData";
 import CoinLogo from "@/components/CoinLogo";
@@ -37,6 +39,8 @@ export default function SwapScreen() {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const { cexBalances, swapCoins } = useWallet();
+  const { balances: serverBalances } = useUserWallet();
+  const { user } = useAuth();
   const { getPrice, getTicker, connected } = useLivePrice();
   const topPad = Platform.OS === "web" ? 67 : insets.top;
   const scrollRef = useRef<ScrollView>(null);
@@ -75,7 +79,12 @@ export default function SwapScreen() {
   const toAmountRaw = toPrice > 0 ? (usdValue * (1 - FEE_RATE)) / toPrice : 0;
   const toAmount = toAmountRaw;
   const rate = toPrice > 0 ? fromPrice / toPrice : 0;
-  const fromBalance = cexBalances.find(c => c.symbol === fromSymbol);
+  const serverFromBal = serverBalances.find(b => b.coin === fromSymbol);
+  const localFromBal = cexBalances.find(c => c.symbol === fromSymbol);
+  const fromBalanceAmt = user
+    ? (serverFromBal ? serverFromBal.available + serverFromBal.locked : 0)
+    : (localFromBal?.balance ?? 0);
+  const fromBalance = { balance: fromBalanceAmt };
   const slippageAmount = toAmount * (parseFloat(slippage) / 100);
   const minReceived = toAmount - slippageAmount;
   const fee = usdValue * FEE_RATE;

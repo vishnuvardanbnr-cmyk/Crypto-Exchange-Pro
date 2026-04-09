@@ -20,6 +20,8 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme } from "@/context/ThemeContext";
 import { useWallet, COIN_PRICES } from "@/context/WalletContext";
+import { useUserWallet } from "@/context/UserWalletContext";
+import { useAuth } from "@/context/AuthContext";
 import { useLivePrice } from "@/context/LivePriceContext";
 import { useActiveExchange } from "@/context/ActiveExchangeContext";
 import { MARKET_DATA, formatPrice, OrderBookEntry } from "@/data/marketData";
@@ -82,6 +84,8 @@ export default function TradeScreen() {
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ symbol?: string }>();
   const { cexBalances, buyCoin, sellCoin } = useWallet();
+  const { balances: serverBalances } = useUserWallet();
+  const { user } = useAuth();
   const { getTicker, connected } = useLivePrice();
   const { isConnected: binanceConnected, placeOrder: binancePlaceOrder, meta: exchangeMeta } = useActiveExchange();
   const [tradingLive, setTradingLive] = useState(false);
@@ -163,8 +167,15 @@ export default function TradeScreen() {
 
 
   const isPositive = change24h >= 0;
-  const usdt = cexBalances.find((c) => c.symbol === "USDT");
-  const baseCoin = cexBalances.find((c) => c.symbol === selectedBase);
+  const getServerBal = (sym: string) => {
+    const b = serverBalances.find(b => b.coin === sym);
+    return b ? b.available + b.locked : 0;
+  };
+  const getLocalBal = (sym: string) => cexBalances.find(c => c.symbol === sym)?.balance ?? 0;
+  const usdtBalance = user ? getServerBal("USDT") : getLocalBal("USDT");
+  const baseBalance = user ? getServerBal(selectedBase) : getLocalBal(selectedBase);
+  const usdt = { balance: usdtBalance };
+  const baseCoin = { balance: baseBalance };
 
   const numAmount = parseFloat(amount) || 0;
   const execPrice = orderType === "Market" ? marketPrice : parseFloat(limitPrice) || marketPrice;

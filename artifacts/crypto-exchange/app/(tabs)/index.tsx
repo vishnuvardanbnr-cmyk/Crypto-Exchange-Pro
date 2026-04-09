@@ -13,7 +13,6 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useTheme } from "@/context/ThemeContext";
-import { useWallet, COIN_PRICES as WALLET_COIN_PRICES } from "@/context/WalletContext";
 import { useUserWallet } from "@/context/UserWalletContext";
 import { useLivePrice } from "@/context/LivePriceContext";
 import { useNotifications } from "@/context/NotificationsContext";
@@ -75,7 +74,6 @@ export default function MarketsScreen() {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { totalCexUsd, cexBalances } = useWallet();
   const { balances: userBalances, loading: walletLoading } = useUserWallet();
   const { user } = useAuth();
   const { tickers, connected, getPrice, getChange } = useLivePrice();
@@ -116,25 +114,12 @@ export default function MarketsScreen() {
     .sort((a, b) => Math.abs(b.change24h) - Math.abs(a.change24h))
     .slice(0, 5);
 
-  const liveTotalUsd = (() => {
-    // When signed in, always show the real server balance (even $0 — never show demo funds)
-    if (user && !walletLoading) {
-      return userBalances.reduce((sum, b) => {
-        const total = b.available + b.locked;
+  const liveTotalUsd = (user && !walletLoading)
+    ? userBalances.reduce((sum, b) => {
         const lp = getPrice(b.coin);
-        return sum + (lp > 0 ? total * lp : 0);
-      }, 0);
-    }
-    // Guest / demo mode: show simulated local wallet
-    if (!user) {
-      return cexBalances.reduce((sum, coin) => {
-        const livePrice = getPrice(coin.symbol);
-        const price = livePrice > 0 ? livePrice : coin.usdValue / (coin.balance || 1);
-        return sum + coin.balance * price;
-      }, 0) || totalCexUsd;
-    }
-    return 0;
-  })();
+        return sum + (lp > 0 ? (b.available + b.locked) * lp : 0);
+      }, 0)
+    : 0;
 
   const tableWidth = COL.name + COL.price + COL.change + COL.vol + COL.mcap;
 

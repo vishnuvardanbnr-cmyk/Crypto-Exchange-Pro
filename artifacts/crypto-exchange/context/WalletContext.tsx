@@ -96,23 +96,7 @@ export const COIN_COLORS: Record<string, string> = {
   INJ: "#00F2FE", USDT: "#26A17B", USDC: "#2775CA",
 };
 
-const INITIAL_CEX: CoinBalance[] = [
-  { symbol: "USDT", name: "Tether", balance: 10000, usdValue: 10000, logo: "$", color: "#26A17B", change24h: 0.01 },
-  { symbol: "USDC", name: "USD Coin", balance: 2500, usdValue: 2500, logo: "C", color: "#2775CA", change24h: 0.0 },
-  { symbol: "BTC", name: "Bitcoin", balance: 0.12, usdValue: 0.12 * 67420, logo: "₿", color: "#F7931A", change24h: 2.4 },
-  { symbol: "ETH", name: "Ethereum", balance: 2.5, usdValue: 2.5 * 3541, logo: "Ξ", color: "#627EEA", change24h: 1.8 },
-  { symbol: "BNB", name: "BNB", balance: 8, usdValue: 8 * 412, logo: "B", color: "#F0B90B", change24h: -0.6 },
-  { symbol: "SOL", name: "Solana", balance: 25, usdValue: 25 * 182, logo: "◎", color: "#9945FF", change24h: 5.2 },
-  { symbol: "XRP", name: "XRP", balance: 2000, usdValue: 2000 * 0.72, logo: "X", color: "#346AA9", change24h: 1.4 },
-  { symbol: "ADA", name: "Cardano", balance: 3000, usdValue: 3000 * 0.62, logo: "₳", color: "#0033AD", change24h: -1.2 },
-  { symbol: "MATIC", name: "Polygon", balance: 500, usdValue: 500 * 1.12, logo: "M", color: "#8247E5", change24h: 2.8 },
-  { symbol: "AVAX", name: "Avalanche", balance: 20, usdValue: 20 * 41.2, logo: "A", color: "#E84142", change24h: 3.1 },
-  { symbol: "LINK", name: "Chainlink", balance: 50, usdValue: 50 * 18.4, logo: "⬡", color: "#2A5ADA", change24h: 4.2 },
-  { symbol: "DOT", name: "Polkadot", balance: 100, usdValue: 100 * 9.8, logo: "●", color: "#E6007A", change24h: -0.4 },
-  { symbol: "NEAR", name: "NEAR Protocol", balance: 100, usdValue: 100 * 7.42, logo: "N", color: "#00C08B", change24h: 6.1 },
-  { symbol: "ARB", name: "Arbitrum", balance: 200, usdValue: 200 * 1.84, logo: "⬡", color: "#28A0F0", change24h: 3.4 },
-  { symbol: "OP", name: "Optimism", balance: 150, usdValue: 150 * 2.98, logo: "O", color: "#FF0420", change24h: 4.8 },
-];
+const INITIAL_CEX: CoinBalance[] = [];
 
 function generateAddress() {
   const chars = "0123456789abcdef";
@@ -138,7 +122,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
   });
 
   useEffect(() => {
-    AsyncStorage.getItem("wallet_state_v2").then((raw) => {
+    AsyncStorage.getItem("wallet_state_v3").then((raw) => {
       if (raw) {
         try {
           const saved = JSON.parse(raw);
@@ -149,7 +133,7 @@ export function WalletProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const persist = (newState: WalletState) => {
-    AsyncStorage.setItem("wallet_state_v2", JSON.stringify(newState));
+    AsyncStorage.setItem("wallet_state_v3", JSON.stringify(newState));
   };
 
   const recalcTotals = (cex: CoinBalance[], dex: CoinBalance[]) => ({
