@@ -54,8 +54,9 @@ interface UserWalletCtx {
 }
 
 const DEFAULT_COINS = [
-  "BTC","ETH","BNB","SOL","USDT","USDC","XRP","ADA","DOGE","AVAX",
-  "TRX","LTC","MATIC","LINK","ATOM",
+  "BTC","ETH","BNB","SOL","XRP","ADA","DOGE","AVAX","TRX","DOT",
+  "MATIC","LINK","LTC","ATOM","UNI","NEAR","ARB","OP","APT","SUI",
+  "INJ","USDT","USDC",
 ];
 
 const Ctx = createContext<UserWalletCtx>({

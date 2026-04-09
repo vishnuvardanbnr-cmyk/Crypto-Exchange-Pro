@@ -65,13 +65,15 @@ export default function WalletScreen() {
     SOL: "#9945FF", XRP: "#346AA9", ADA: "#0033AD", DOGE: "#C3A634", AVAX: "#E84142",
     TRX: "#EF0027", DOT: "#E6007A", MATIC: "#8247E5", LINK: "#2A5ADA", LTC: "#BFBBBB",
     ATOM: "#6F7390", UNI: "#FF007A", NEAR: "#00C08B", ARB: "#28A0F0", OP: "#FF0420",
-    APT: "#00BCD4", SUI: "#4CA3FF", INJ: "#00A3FF", BUSD: "#F0B90B",
+    APT: "#2AA3EF", SUI: "#6FBCF0", INJ: "#00F2FE",
   };
   const COIN_NAMES: Record<string, string> = {
     BTC: "Bitcoin", ETH: "Ethereum", BNB: "BNB", SOL: "Solana", XRP: "XRP",
     ADA: "Cardano", DOGE: "Dogecoin", AVAX: "Avalanche", USDT: "Tether",
     USDC: "USD Coin", TRX: "TRON", DOT: "Polkadot", MATIC: "Polygon",
     LINK: "Chainlink", LTC: "Litecoin", ATOM: "Cosmos", UNI: "Uniswap",
+    NEAR: "NEAR Protocol", ARB: "Arbitrum", OP: "Optimism",
+    APT: "Aptos", SUI: "Sui", INJ: "Injective",
   };
 
   const {
@@ -634,11 +636,11 @@ function TransferModal({ visible, onClose, onTransfer, cexBalances, selected, on
   );
 }
 
-const DEPOSIT_COINS = ["BTC","ETH","BNB","SOL","USDT","USDC","XRP","ADA","DOGE","AVAX","TRX","LTC","MATIC","LINK","ATOM"];
 const DEP_COLORS: Record<string,string> = {
   BTC:"#F7931A",ETH:"#627EEA",BNB:"#F0B90B",SOL:"#9945FF",USDT:"#26A17B",USDC:"#2775CA",
   XRP:"#346AA9",ADA:"#0033AD",DOGE:"#C3A634",AVAX:"#E84142",TRX:"#EF0027",LTC:"#BFBBBB",
-  MATIC:"#8247E5",LINK:"#2A5ADA",ATOM:"#6F7390",
+  MATIC:"#8247E5",LINK:"#2A5ADA",ATOM:"#6F7390",DOT:"#E6007A",UNI:"#FF007A",
+  NEAR:"#00C08B",ARB:"#28A0F0",OP:"#FF0420",APT:"#2AA3EF",SUI:"#6FBCF0",INJ:"#00F2FE",
 };
 
 function DepositModal({ visible, coins, step, selectedCoin, selectedNetwork, networks, address, loading, onSelectCoin, onSelectNetwork, onBack, onDone }: {

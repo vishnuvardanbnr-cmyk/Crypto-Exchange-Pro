@@ -31,8 +31,9 @@ function adminFetch(path: string, opts?: RequestInit) {
 }
 
 const COIN_OPTIONS = [
-  "BTC","ETH","BNB","SOL","USDT","USDC","XRP","ADA","DOGE","AVAX",
-  "TRX","LTC","MATIC","LINK","ATOM",
+  "BTC","ETH","BNB","SOL","XRP","ADA","DOGE","AVAX","TRX","DOT",
+  "MATIC","LINK","LTC","ATOM","UNI","NEAR","ARB","OP","APT","SUI",
+  "INJ","USDT","USDC",
 ];
 
 type DepositRow = { id: number; user_id: string; coin: string; network: string; amount: string; status: string; created_at: string };
@@ -327,7 +328,9 @@ function TradableCoinsPanel({ colors, insets, onBack, topPad }: any) {
 const COIN_COLORS_ADMIN: Record<string, string> = {
   BTC: "#F7931A", ETH: "#627EEA", BNB: "#F0B90B", USDT: "#26A17B", USDC: "#2775CA",
   SOL: "#9945FF", XRP: "#346AA9", ADA: "#0033AD", DOGE: "#C3A634", AVAX: "#E84142",
-  TRX: "#EF0027", LTC: "#BFBBBB", MATIC: "#8247E5", LINK: "#2A5ADA", ATOM: "#6F7390",
+  TRX: "#EF0027", DOT: "#E6007A", MATIC: "#8247E5", LINK: "#2A5ADA", LTC: "#BFBBBB",
+  ATOM: "#6F7390", UNI: "#FF007A", NEAR: "#00C08B", ARB: "#28A0F0", OP: "#FF0420",
+  APT: "#2AA3EF", SUI: "#6FBCF0", INJ: "#00F2FE",
 };
 
 function UserAddressesPanel({ colors, insets, onBack, topPad }: any) {
