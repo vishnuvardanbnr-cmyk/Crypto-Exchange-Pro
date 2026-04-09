@@ -6,6 +6,8 @@ import {
   ActivityIndicator,
   Alert,
   Animated,
+  FlatList,
+  Modal,
   Platform,
   ScrollView,
   StyleSheet,
@@ -22,15 +24,10 @@ import { MARKET_DATA, formatPrice, OrderBookEntry } from "@/data/marketData";
 import PriceChart from "@/components/PriceChart";
 import CoinLogo from "@/components/CoinLogo";
 
-const PAIRS = [
-  { label: "BTC", base: "BTC" },
-  { label: "ETH", base: "ETH" },
-  { label: "BNB", base: "BNB" },
-  { label: "SOL", base: "SOL" },
-  { label: "XRP", base: "XRP" },
-  { label: "NEAR", base: "NEAR" },
-  { label: "ARB", base: "ARB" },
-  { label: "SUI", base: "SUI" },
+const ALL_PAIRS = [
+  "BTC","ETH","BNB","SOL","XRP","ADA","DOGE","AVAX",
+  "TRX","DOT","MATIC","LINK","LTC","ATOM","UNI","NEAR",
+  "ARB","OP","APT","SUI","INJ",
 ];
 const TIME_FRAMES = ["15m", "1H", "4H", "1D", "1W"];
 
@@ -80,6 +77,8 @@ export default function TradeScreen() {
   const [amount, setAmount] = useState("");
   const [limitPrice, setLimitPrice] = useState("");
   const [chartTab, setChartTab] = useState<"chart" | "book" | "info">("chart");
+  const [showPairModal, setShowPairModal] = useState(false);
+  const [pairSearch, setPairSearch] = useState("");
   const [orderBook, setOrderBook] = useState<{ bids: OrderBookEntry[]; asks: OrderBookEntry[]; source?: string }>({ bids: [], asks: [] });
   const obIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
@@ -134,28 +133,91 @@ export default function TradeScreen() {
     setAmount("");
   };
 
+  const filteredPairs = ALL_PAIRS.filter((s) =>
+    s.toLowerCase().includes(pairSearch.toLowerCase())
+  );
+
   return (
     <View style={[styles.screen, { backgroundColor: colors.background }]}>
-      <View style={[styles.pairsBar, { paddingTop: topPad, backgroundColor: colors.background, borderBottomColor: colors.border }]}>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.pairsScroll}>
-          {PAIRS.map((p) => (
-            <TouchableOpacity
-              key={p.base}
-              onPress={() => setSelectedBase(p.base)}
-              style={[styles.pairBtn, { borderBottomColor: selectedBase === p.base ? colors.primary : "transparent" }]}
-            >
-              <Text style={[styles.pairText, { color: selectedBase === p.base ? colors.primary : colors.mutedForeground }]}>{p.label}</Text>
+      {/* Pair Selector Modal */}
+      <Modal visible={showPairModal} animationType="slide" onRequestClose={() => setShowPairModal(false)}>
+        <View style={[styles.modalContainer, { backgroundColor: colors.background, paddingTop: topPad }]}>
+          <View style={[styles.modalHeader, { borderBottomColor: colors.border }]}>
+            <Text style={[styles.modalTitle, { color: colors.foreground }]}>Select Pair</Text>
+            <TouchableOpacity onPress={() => { setShowPairModal(false); setPairSearch(""); }}>
+              <Feather name="x" size={22} color={colors.foreground} />
             </TouchableOpacity>
-          ))}
-        </ScrollView>
-      </View>
+          </View>
+          <View style={[styles.modalSearch, { backgroundColor: colors.secondary, borderColor: colors.border }]}>
+            <Feather name="search" size={16} color={colors.mutedForeground} />
+            <TextInput
+              style={[styles.modalSearchInput, { color: colors.foreground }]}
+              placeholder="Search coin..."
+              placeholderTextColor={colors.mutedForeground}
+              value={pairSearch}
+              onChangeText={setPairSearch}
+              autoCorrect={false}
+              autoCapitalize="characters"
+            />
+            {pairSearch.length > 0 && (
+              <TouchableOpacity onPress={() => setPairSearch("")}>
+                <Feather name="x-circle" size={15} color={colors.mutedForeground} />
+              </TouchableOpacity>
+            )}
+          </View>
+          <View style={[styles.modalColHeader, { borderBottomColor: colors.border }]}>
+            <Text style={[styles.modalColText, { color: colors.mutedForeground }]}>Pair</Text>
+            <Text style={[styles.modalColText, { color: colors.mutedForeground, textAlign: "right" }]}>Price / 24h Change</Text>
+          </View>
+          <FlatList
+            data={filteredPairs}
+            keyExtractor={(s) => s}
+            renderItem={({ item: sym }) => {
+              const coin = MARKET_DATA.find((c) => c.symbol === sym);
+              const ticker = getTicker(sym);
+              const price = ticker ? ticker.price : coin?.price ?? 0;
+              const chg = ticker ? ticker.change24h : coin?.change24h ?? 0;
+              const isUp = chg >= 0;
+              return (
+                <TouchableOpacity
+                  style={[styles.modalPairRow, { borderBottomColor: colors.border }, selectedBase === sym && { backgroundColor: colors.secondary }]}
+                  onPress={() => {
+                    setSelectedBase(sym);
+                    setShowPairModal(false);
+                    setPairSearch("");
+                    Haptics.selectionAsync();
+                  }}
+                >
+                  <View style={styles.modalPairLeft}>
+                    <CoinLogo logo={coin?.logo} color={coin?.color ?? "#888"} size={36} />
+                    <View>
+                      <Text style={[styles.modalPairSymbol, { color: colors.foreground }]}>{sym}/USDT</Text>
+                      <Text style={[styles.modalPairName, { color: colors.mutedForeground }]}>{coin?.name ?? sym}</Text>
+                    </View>
+                  </View>
+                  <View style={{ alignItems: "flex-end" }}>
+                    <Text style={[styles.modalPairPrice, { color: colors.foreground }]}>${formatPrice(price)}</Text>
+                    <Text style={[styles.modalPairChg, { color: isUp ? "#00C087" : "#FF4B4B" }]}>
+                      {isUp ? "+" : ""}{chg.toFixed(2)}%
+                    </Text>
+                  </View>
+                </TouchableOpacity>
+              );
+            }}
+          />
+        </View>
+      </Modal>
 
+      <View style={{ paddingTop: topPad }} />
       <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 100 }} showsVerticalScrollIndicator={false}>
         <View style={[styles.priceHeader, { borderBottomColor: colors.border }]}>
-          <View style={styles.priceHeaderLeft}>
+          <TouchableOpacity style={styles.priceHeaderLeft} onPress={() => setShowPairModal(true)} activeOpacity={0.7}>
             <CoinLogo logo={staticCoin.logo} color={staticCoin.color} size={32} />
             <View>
-              <Text style={[styles.pricePair, { color: colors.foreground }]}>{selectedBase}/USDT</Text>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
+                <Text style={[styles.pricePair, { color: colors.foreground }]}>{selectedBase}/USDT</Text>
+                <Feather name="chevron-down" size={16} color={colors.mutedForeground} />
+              </View>
               <View style={styles.liveRow}>
                 <View style={[styles.liveDot, { backgroundColor: connected ? "#00C087" : "#888" }]} />
                 <Text style={[styles.liveLabel, { color: colors.mutedForeground }]}>
@@ -163,7 +225,7 @@ export default function TradeScreen() {
                 </Text>
               </View>
             </View>
-          </View>
+          </TouchableOpacity>
           <View style={{ alignItems: "flex-end", gap: 4 }}>
             <LivePriceBadge price={marketPrice} isPositive={isPositive} />
             <View style={[styles.changeTag, { backgroundColor: isPositive ? "#00C08718" : "#FF4B4B18" }]}>
@@ -382,10 +444,19 @@ export default function TradeScreen() {
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  pairsBar: { borderBottomWidth: StyleSheet.hairlineWidth },
-  pairsScroll: { paddingHorizontal: 8, paddingVertical: 6, gap: 2 },
-  pairBtn: { paddingHorizontal: 12, paddingVertical: 8, borderBottomWidth: 2, marginHorizontal: 2 },
-  pairText: { fontSize: 13, fontFamily: "Inter_600SemiBold" },
+  modalContainer: { flex: 1 },
+  modalHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingHorizontal: 16, paddingVertical: 14, borderBottomWidth: StyleSheet.hairlineWidth },
+  modalTitle: { fontSize: 17, fontFamily: "Inter_700Bold" },
+  modalSearch: { flexDirection: "row", alignItems: "center", gap: 10, marginHorizontal: 16, marginVertical: 12, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 10, borderWidth: 1 },
+  modalSearchInput: { flex: 1, fontSize: 15, fontFamily: "Inter_400Regular", padding: 0 },
+  modalColHeader: { flexDirection: "row", justifyContent: "space-between", paddingHorizontal: 16, paddingVertical: 8, borderBottomWidth: StyleSheet.hairlineWidth },
+  modalColText: { fontSize: 11, fontFamily: "Inter_500Medium" },
+  modalPairRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth },
+  modalPairLeft: { flexDirection: "row", alignItems: "center", gap: 12 },
+  modalPairSymbol: { fontSize: 15, fontFamily: "Inter_600SemiBold" },
+  modalPairName: { fontSize: 12, fontFamily: "Inter_400Regular", marginTop: 2 },
+  modalPairPrice: { fontSize: 14, fontFamily: "Inter_600SemiBold" },
+  modalPairChg: { fontSize: 12, fontFamily: "Inter_500Medium", marginTop: 2 },
   priceHeader: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth },
   priceHeaderLeft: { flexDirection: "row", alignItems: "center", gap: 10 },
   pricePair: { fontSize: 17, fontFamily: "Inter_700Bold" },
