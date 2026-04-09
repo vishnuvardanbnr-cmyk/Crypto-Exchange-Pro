@@ -21,6 +21,7 @@ import { MARKET_DATA, MarketCoin, formatPrice, formatVolume } from "@/data/marke
 import CoinLogo from "@/components/CoinLogo";
 
 const FILTERS = ["All", "Gainers", "Losers", "Volume", "Market Cap"];
+const PAGE_SIZE = 10;
 
 function ConnectionDot({ connected }: { connected: boolean }) {
   const pulse = useRef(new Animated.Value(1)).current;
@@ -77,6 +78,7 @@ export default function MarketsScreen() {
   const { unreadCount } = useNotifications();
   const [search, setSearch] = useState("");
   const [filter, setFilter] = useState("All");
+  const [page, setPage] = useState(1);
   const topPad = Platform.OS === "web" ? 67 : insets.top;
 
   const enriched = MARKET_DATA.map((coin) => {
@@ -100,6 +102,13 @@ export default function MarketsScreen() {
   else if (filter === "Losers") filtered = [...filtered].sort((a, b) => a.change24h - b.change24h);
   else if (filter === "Volume") filtered = [...filtered].sort((a, b) => b.volume24h - a.volume24h);
   else if (filter === "Market Cap") filtered = [...filtered].sort((a, b) => b.marketCap - a.marketCap);
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const paginated = filtered.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE);
+
+  // Reset to page 1 when filter or search changes
+  useEffect(() => { setPage(1); }, [filter, search]);
 
   const trending = [...enriched]
     .filter((c) => c.symbol !== "USDT" && c.symbol !== "USDC")
@@ -143,7 +152,7 @@ export default function MarketsScreen() {
       </View>
 
       <FlatList
-        data={filtered}
+        data={paginated}
         keyExtractor={(item) => item.symbol}
         showsVerticalScrollIndicator={false}
         ListHeaderComponent={() => (
@@ -230,11 +239,51 @@ export default function MarketsScreen() {
         renderItem={({ item, index }) => (
           <MarketRow
             coin={item}
-            rank={index + 1}
+            rank={(safePage - 1) * PAGE_SIZE + index + 1}
             onPress={() => router.push({ pathname: "/(tabs)/trade", params: { symbol: item.symbol } })}
           />
         )}
-        contentContainerStyle={{ paddingBottom: 100 }}
+        ListFooterComponent={() => (
+          totalPages > 1 ? (
+            <View style={[styles.pagination, { borderTopColor: colors.border }]}>
+              <TouchableOpacity
+                onPress={() => setPage((p) => Math.max(1, p - 1))}
+                disabled={safePage === 1}
+                style={[styles.pageArrow, { backgroundColor: colors.secondary, opacity: safePage === 1 ? 0.4 : 1 }]}
+              >
+                <Feather name="chevron-left" size={16} color={colors.foreground} />
+              </TouchableOpacity>
+
+              {Array.from({ length: totalPages }, (_, i) => i + 1).map((p) => (
+                <TouchableOpacity
+                  key={p}
+                  onPress={() => setPage(p)}
+                  style={[
+                    styles.pageBtn,
+                    { backgroundColor: p === safePage ? colors.primary : colors.secondary },
+                  ]}
+                >
+                  <Text style={[styles.pageBtnText, { color: p === safePage ? colors.primaryForeground : colors.mutedForeground }]}>
+                    {p}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+
+              <TouchableOpacity
+                onPress={() => setPage((p) => Math.min(totalPages, p + 1))}
+                disabled={safePage === totalPages}
+                style={[styles.pageArrow, { backgroundColor: colors.secondary, opacity: safePage === totalPages ? 0.4 : 1 }]}
+              >
+                <Feather name="chevron-right" size={16} color={colors.foreground} />
+              </TouchableOpacity>
+
+              <Text style={[styles.pageInfo, { color: colors.mutedForeground }]}>
+                {(safePage - 1) * PAGE_SIZE + 1}–{Math.min(safePage * PAGE_SIZE, filtered.length)} of {filtered.length}
+              </Text>
+            </View>
+          ) : <View style={{ height: 100 }} />
+        )}
+        contentContainerStyle={{ paddingBottom: 20 }}
       />
     </View>
   );
@@ -319,4 +368,9 @@ const styles = StyleSheet.create({
   changeBadge: { flex: 1, paddingHorizontal: 4, paddingVertical: 3, borderRadius: 5, alignItems: "center", marginHorizontal: 4 },
   changeText: { fontSize: 11, fontFamily: "Inter_600SemiBold" },
   rowVol: { flex: 1.2, fontSize: 11, fontFamily: "Inter_400Regular", textAlign: "right" },
+  pagination: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, paddingVertical: 18, paddingHorizontal: 16, borderTopWidth: StyleSheet.hairlineWidth, flexWrap: "wrap" },
+  pageArrow: { width: 34, height: 34, borderRadius: 8, alignItems: "center", justifyContent: "center" },
+  pageBtn: { minWidth: 34, height: 34, borderRadius: 8, alignItems: "center", justifyContent: "center", paddingHorizontal: 10 },
+  pageBtnText: { fontSize: 13, fontFamily: "Inter_600SemiBold" },
+  pageInfo: { fontSize: 11, fontFamily: "Inter_400Regular", marginLeft: 4 },
 });
