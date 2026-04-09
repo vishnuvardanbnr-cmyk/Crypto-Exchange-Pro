@@ -28,14 +28,9 @@ const PAGE_SIZE = 5;
 
 type SwapRecord = {
   id: string;
-  fromSymbol: string;
-  toSymbol: string;
-  fromAmount: number;
-  toAmount: number;
-  usdValue: number;
-  rate: number;
-  fee: number;
-  timestamp: number;
+  fromSymbol: string; toSymbol: string;
+  fromAmount: number; toAmount: number;
+  usdValue: number; rate: number; fee: number; timestamp: number;
 };
 
 export default function SwapScreen() {
@@ -56,7 +51,9 @@ export default function SwapScreen() {
   const [swapping, setSwapping] = useState(false);
   const [history, setHistory] = useState<SwapRecord[]>([]);
   const [page, setPage] = useState(0);
+  const [detailsExpanded, setDetailsExpanded] = useState(false);
   const flipAnim = useRef(new Animated.Value(0)).current;
+  const spinAnim = useRef(new Animated.Value(0)).current;
 
   useFocusEffect(useCallback(() => {
     scrollRef.current?.scrollTo({ y: 0, animated: false });
@@ -74,19 +71,21 @@ export default function SwapScreen() {
   const toPrice = liveTo > 0 ? liveTo : (COIN_PRICES[toSymbol] ?? 1);
   const numAmount = parseFloat(amount) || 0;
   const usdValue = numAmount * fromPrice;
-  const toAmount = toPrice > 0 ? usdValue / toPrice : 0;
+  const FEE_RATE = 0.001;
+  const toAmountRaw = toPrice > 0 ? (usdValue * (1 - FEE_RATE)) / toPrice : 0;
+  const toAmount = toAmountRaw;
   const rate = toPrice > 0 ? fromPrice / toPrice : 0;
   const fromBalance = cexBalances.find(c => c.symbol === fromSymbol);
   const slippageAmount = toAmount * (parseFloat(slippage) / 100);
   const minReceived = toAmount - slippageAmount;
-  const fee = usdValue * 0.001;
+  const fee = usdValue * FEE_RATE;
   const fromCoin = MARKET_DATA.find(c => c.symbol === fromSymbol);
   const toCoin = MARKET_DATA.find(c => c.symbol === toSymbol);
   const fromTicker = getTicker(fromSymbol);
   const change = fromTicker?.change24h ?? fromCoin?.change24h ?? 0;
-
   const totalPages = Math.ceil(history.length / PAGE_SIZE);
   const pagedHistory = history.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE);
+  const insufficient = numAmount > 0 && (fromBalance?.balance ?? 0) < numAmount;
 
   const saveHistory = async (records: SwapRecord[]) => {
     setHistory(records);
@@ -99,18 +98,18 @@ export default function SwapScreen() {
     setAmount("");
     Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     Animated.sequence([
-      Animated.timing(flipAnim, { toValue: 1, duration: 200, useNativeDriver: true }),
-      Animated.timing(flipAnim, { toValue: 0, duration: 200, useNativeDriver: true }),
+      Animated.timing(spinAnim, { toValue: 1, duration: 220, useNativeDriver: true }),
+      Animated.timing(spinAnim, { toValue: 0, duration: 0, useNativeDriver: true }),
     ]).start();
   };
 
   const handleSwap = async () => {
     if (numAmount <= 0) { Alert.alert("Enter Amount"); return; }
     if (!fromBalance || fromBalance.balance < numAmount) {
-      Alert.alert("Insufficient Balance", `Not enough ${fromSymbol}.`); return;
+      Alert.alert("Insufficient Balance", `You don't have enough ${fromSymbol}.`); return;
     }
     setSwapping(true);
-    await new Promise(r => setTimeout(r, 800));
+    await new Promise(r => setTimeout(r, 900));
     const success = swapCoins(fromSymbol, toSymbol, numAmount, fromPrice, toPrice);
     if (success) {
       Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -127,58 +126,68 @@ export default function SwapScreen() {
     setSwapping(false);
   };
 
-  const flipRotate = flipAnim.interpolate({ inputRange: [0, 1], outputRange: ["0deg", "180deg"] });
+  const spinRotate = spinAnim.interpolate({ inputRange: [0, 1], outputRange: ["0deg", "180deg"] });
+
+  const btnLabel = insufficient
+    ? `Insufficient ${fromSymbol}`
+    : numAmount > 0
+    ? `Swap ${fromSymbol} → ${toSymbol}`
+    : "Enter an amount";
+  const btnEnabled = numAmount > 0 && !insufficient && !swapping;
 
   return (
     <View style={[styles.screen, { backgroundColor: colors.background }]}>
-      {/* Header */}
+
+      {/* ── Header ── */}
       <View style={[styles.header, { paddingTop: topPad, backgroundColor: colors.background }]}>
         <View>
           <Text style={[styles.title, { color: colors.foreground }]}>Swap</Text>
-          <Text style={{ fontSize: 12, fontFamily: "Inter_400Regular", color: colors.mutedForeground }}>
-            Instant token exchange
-          </Text>
+          <Text style={[styles.subtitle, { color: colors.mutedForeground }]}>Instant token exchange</Text>
         </View>
         <View style={styles.headerRight}>
-          <View style={[styles.feeBadge, { backgroundColor: "#F0B90B15", borderWidth: 1, borderColor: "#F0B90B30" }]}>
-            <Feather name="zap" size={11} color="#F0B90B" />
-            <Text style={{ fontSize: 11, fontFamily: "Inter_600SemiBold", color: "#F0B90B" }}>0.1% fee</Text>
-          </View>
           <TouchableOpacity
-            style={[styles.iconBtn, { backgroundColor: colors.secondary }]}
+            style={[styles.settingsBtn, { backgroundColor: colors.card, borderColor: colors.border }]}
             onPress={() => setShowSlippage(true)}
+            activeOpacity={0.75}
           >
-            <Feather name="sliders" size={15} color={colors.mutedForeground} />
+            <Feather name="sliders" size={14} color={colors.mutedForeground} />
+            <Text style={[styles.slippageBtnText, { color: colors.mutedForeground }]}>{slippage}%</Text>
           </TouchableOpacity>
+          <View style={[styles.liveBadge, { backgroundColor: connected ? "#0ECB8112" : "#84848412", borderColor: connected ? "#0ECB8130" : colors.border }]}>
+            <View style={[styles.liveDot, { backgroundColor: connected ? "#0ECB81" : "#848484" }]} />
+            <Text style={[styles.liveBadgeText, { color: connected ? "#0ECB81" : colors.mutedForeground }]}>
+              {connected ? "Live" : "Offline"}
+            </Text>
+          </View>
         </View>
       </View>
 
-      <ScrollView ref={scrollRef} contentContainerStyle={{ padding: 16, gap: 4, paddingBottom: 120 }} showsVerticalScrollIndicator={false}>
+      <ScrollView ref={scrollRef} contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 120, gap: 0 }} showsVerticalScrollIndicator={false}>
 
         {/* ── From card ── */}
-        <View style={[styles.swapCard, { backgroundColor: colors.card }]}>
-          <View style={styles.cardLabelRow}>
+        <View style={[styles.swapCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+          <View style={styles.cardTopRow}>
             <Text style={[styles.cardLabel, { color: colors.mutedForeground }]}>You Pay</Text>
-            {fromTicker && (
-              <Text style={{ fontSize: 11, fontFamily: "Inter_500Medium", color: change >= 0 ? "#0ECB81" : "#F6465D" }}>
-                {change >= 0 ? "▲" : "▼"} {Math.abs(change).toFixed(2)}% today
+            {numAmount > 0 && (
+              <Text style={[styles.usdEquiv, { color: colors.mutedForeground }]}>
+                ≈ ${usdValue.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
               </Text>
             )}
           </View>
 
-          <View style={styles.tokenAmountRow}>
+          <View style={styles.tokenRow}>
             <TouchableOpacity
-              style={[styles.tokenPill, { backgroundColor: colors.secondary }]}
+              style={[styles.tokenSelector, { backgroundColor: colors.secondary, borderColor: colors.border }]}
               onPress={() => setShowFromPicker(true)}
               activeOpacity={0.75}
             >
-              {fromCoin && <CoinLogo logo={fromCoin.logo} color={fromCoin.color} size={26} />}
-              <Text style={[styles.tokenSymbolText, { color: colors.foreground }]}>{fromSymbol}</Text>
-              <Feather name="chevron-down" size={13} color={colors.mutedForeground} />
+              {fromCoin && <CoinLogo logo={fromCoin.logo} color={fromCoin.color} size={28} />}
+              <Text style={[styles.tokenSymbol, { color: colors.foreground }]}>{fromSymbol}</Text>
+              <Feather name="chevron-down" size={14} color={colors.mutedForeground} />
             </TouchableOpacity>
             <TextInput
-              style={[styles.bigAmountInput, { color: colors.foreground }]}
-              placeholder="0"
+              style={[styles.amountInput, { color: colors.foreground }]}
+              placeholder="0.00"
               placeholderTextColor={colors.border}
               value={amount}
               onChangeText={setAmount}
@@ -187,137 +196,180 @@ export default function SwapScreen() {
             />
           </View>
 
-          <View style={styles.balanceFooter}>
+          <View style={styles.balanceRow}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
-              <Feather name="credit-card" size={11} color={colors.mutedForeground} />
-              <Text style={[styles.balanceHint, { color: colors.mutedForeground }]}>
-                {fromBalance?.balance.toFixed(fromBalance.balance > 10 ? 2 : 6) ?? "0.00"} {fromSymbol}
+              <Feather name="credit-card" size={10} color={colors.mutedForeground} />
+              <Text style={[styles.balanceText, { color: colors.mutedForeground }]}>
+                {(fromBalance?.balance ?? 0).toLocaleString("en-US", {
+                  minimumFractionDigits: fromBalance && fromBalance.balance > 10 ? 2 : 4,
+                  maximumFractionDigits: fromBalance && fromBalance.balance > 10 ? 2 : 6,
+                })} {fromSymbol}
               </Text>
+              {change !== 0 && (
+                <Text style={{ fontSize: 10, fontFamily: "Inter_500Medium", color: change >= 0 ? "#0ECB81" : "#F6465D" }}>
+                  {change >= 0 ? "+" : ""}{change.toFixed(2)}%
+                </Text>
+              )}
             </View>
-            <View style={styles.pctBtns}>
+            <View style={styles.pctRow}>
               {["25%", "50%", "Max"].map(p => (
                 <TouchableOpacity
                   key={p}
-                  style={[styles.pctBtn, { backgroundColor: colors.primary + "20", borderWidth: 1, borderColor: colors.primary + "40" }]}
+                  style={[styles.pctBtn, { backgroundColor: colors.secondary, borderColor: colors.border }]}
                   onPress={() => {
                     const bal = fromBalance?.balance ?? 0;
                     const frac = p === "Max" ? 1 : parseInt(p) / 100;
-                    setAmount((bal * frac).toFixed(6));
+                    const val = bal * frac;
+                    setAmount(val > 0 ? (val > 1 ? val.toFixed(4) : val.toFixed(6)) : "0");
+                    Haptics.selectionAsync();
                   }}
+                  activeOpacity={0.7}
                 >
-                  <Text style={[styles.pctBtnText, { color: colors.primary }]}>{p}</Text>
+                  <Text style={[styles.pctBtnText, { color: p === "Max" ? colors.primary : colors.mutedForeground }]}>{p}</Text>
                 </TouchableOpacity>
               ))}
             </View>
           </View>
 
-          {numAmount > 0 && (
-            <Text style={[styles.usdHint, { color: colors.mutedForeground }]}>
-              ≈ ${usdValue.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-            </Text>
+          {insufficient && (
+            <View style={styles.errorBanner}>
+              <Feather name="alert-circle" size={12} color="#F6465D" />
+              <Text style={styles.errorText}>Insufficient balance</Text>
+            </View>
           )}
         </View>
 
-        {/* ── Flip button ── */}
-        <View style={styles.flipRow}>
-          <View style={[styles.flipLine, { backgroundColor: colors.border }]} />
-          <Animated.View style={{ transform: [{ rotate: flipRotate }] }}>
+        {/* ── Flip ── */}
+        <View style={styles.flipContainer}>
+          <View style={[styles.flipDivider, { backgroundColor: colors.border }]} />
+          <Animated.View style={{ transform: [{ rotate: spinRotate }] }}>
             <TouchableOpacity
-              style={[styles.flipBtn, { backgroundColor: colors.primary, shadowColor: colors.primary, shadowOpacity: 0.4, shadowRadius: 10, elevation: 6 }]}
+              style={[styles.flipBtn, { backgroundColor: colors.background, borderColor: colors.border }]}
               onPress={handleFlip}
-              activeOpacity={0.8}
+              activeOpacity={0.75}
             >
-              <Feather name="arrow-down" size={18} color={colors.primaryForeground} />
+              <Feather name="arrow-down" size={16} color={colors.primary} />
             </TouchableOpacity>
           </Animated.View>
-          <View style={[styles.flipLine, { backgroundColor: colors.border }]} />
+          <View style={[styles.flipDivider, { backgroundColor: colors.border }]} />
         </View>
 
         {/* ── To card ── */}
-        <View style={[styles.swapCard, { backgroundColor: colors.card }]}>
-          <Text style={[styles.cardLabel, { color: colors.mutedForeground }]}>You Receive</Text>
-          <View style={styles.tokenAmountRow}>
+        <View style={[styles.swapCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+          <View style={styles.cardTopRow}>
+            <Text style={[styles.cardLabel, { color: colors.mutedForeground }]}>You Receive</Text>
+            {numAmount > 0 && (
+              <Text style={[styles.usdEquiv, { color: colors.mutedForeground }]}>
+                ≈ ${(toAmount * toPrice).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+              </Text>
+            )}
+          </View>
+          <View style={styles.tokenRow}>
             <TouchableOpacity
-              style={[styles.tokenPill, { backgroundColor: colors.secondary }]}
+              style={[styles.tokenSelector, { backgroundColor: colors.secondary, borderColor: colors.border }]}
               onPress={() => setShowToPicker(true)}
               activeOpacity={0.75}
             >
-              {toCoin && <CoinLogo logo={toCoin.logo} color={toCoin.color} size={26} />}
-              <Text style={[styles.tokenSymbolText, { color: colors.foreground }]}>{toSymbol}</Text>
-              <Feather name="chevron-down" size={13} color={colors.mutedForeground} />
+              {toCoin && <CoinLogo logo={toCoin.logo} color={toCoin.color} size={28} />}
+              <Text style={[styles.tokenSymbol, { color: colors.foreground }]}>{toSymbol}</Text>
+              <Feather name="chevron-down" size={14} color={colors.mutedForeground} />
             </TouchableOpacity>
-            <Text style={[styles.bigReceiveText, { color: numAmount > 0 ? "#0ECB81" : colors.mutedForeground }]}>
-              {numAmount > 0 ? toAmount.toFixed(toAmount > 1 ? 4 : 6) : "0"}
-            </Text>
-          </View>
-          {numAmount > 0 && (
-            <Text style={[styles.usdHint, { color: colors.mutedForeground }]}>
-              ≈ ${usdValue.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
-            </Text>
-          )}
-        </View>
-
-        {/* ── Rate pill ── */}
-        <View style={{ alignItems: "center", marginVertical: 6 }}>
-          <View style={[styles.rateBadge, { backgroundColor: colors.secondary }]}>
-            <View style={[styles.rateLiveDot, { backgroundColor: connected ? "#0ECB81" : "#888" }]} />
-            <Text style={[styles.rateText, { color: colors.foreground }]}>
+            <Text style={[styles.receiveAmount, { color: numAmount > 0 ? "#0ECB81" : colors.border }]}>
               {numAmount > 0
-                ? `1 ${fromSymbol} = ${rate.toFixed(fromSymbol === "USDT" || fromSymbol === "USDC" ? 6 : 4)} ${toSymbol}`
-                : connected ? "Live rates · 0.1% fee" : "Connecting to price feed..."
-              }
+                ? toAmount.toLocaleString("en-US", { minimumFractionDigits: toAmount > 1 ? 2 : 4, maximumFractionDigits: toAmount > 1 ? 4 : 8 })
+                : "0.00"}
             </Text>
           </View>
         </View>
 
-        {/* ── Details card ── */}
+        {/* ── Rate info ── */}
+        <View style={[styles.rateRow, { backgroundColor: colors.secondary }]}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+            <View style={[styles.liveDot, { backgroundColor: connected ? "#0ECB81" : "#848484" }]} />
+            <Text style={[styles.rateText, { color: colors.mutedForeground }]}>
+              {numAmount > 0
+                ? `1 ${fromSymbol} ≈ ${rate.toLocaleString("en-US", { minimumFractionDigits: rate > 1 ? 2 : 4, maximumFractionDigits: rate > 1 ? 4 : 8 })} ${toSymbol}`
+                : `Live rates · ${slippage}% slippage`}
+            </Text>
+          </View>
+          <View style={[styles.feePill, { backgroundColor: "#F0B90B10", borderColor: "#F0B90B28" }]}>
+            <Feather name="zap" size={9} color="#F0B90B" />
+            <Text style={[styles.feePillText, { color: "#F0B90B" }]}>0.1% fee</Text>
+          </View>
+        </View>
+
+        {/* ── Transaction details (collapsible) ── */}
         {numAmount > 0 && (
-          <View style={[styles.detailCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
-            {[
-              { label: "Min. Received", value: `${minReceived.toFixed(6)} ${toSymbol}` },
-              { label: "Slippage Tolerance", value: `${slippage}%` },
-              { label: "Trading Fee", value: `$${fee.toFixed(4)} (0.1%)` },
-              { label: "Price Impact", value: "<0.01%", positive: true },
-              { label: "Route", value: `${fromSymbol} → USDT → ${toSymbol}` },
-            ].map((d, i) => (
-              <View key={d.label} style={[styles.detailRow, { borderTopColor: colors.border, borderTopWidth: i === 0 ? 0 : StyleSheet.hairlineWidth }]}>
-                <Text style={[styles.detailLabel, { color: colors.mutedForeground }]}>{d.label}</Text>
-                <Text style={[styles.detailValue, { color: d.positive ? "#0ECB81" : colors.foreground }]}>{d.value}</Text>
+          <View style={[styles.detailsCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+            <TouchableOpacity
+              style={styles.detailsToggleRow}
+              onPress={() => { setDetailsExpanded(v => !v); Haptics.selectionAsync(); }}
+              activeOpacity={0.7}
+            >
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 7 }}>
+                <Feather name="info" size={12} color={colors.mutedForeground} />
+                <Text style={[styles.detailsToggleText, { color: colors.mutedForeground }]}>Transaction details</Text>
               </View>
-            ))}
+              <Feather name={detailsExpanded ? "chevron-up" : "chevron-down"} size={13} color={colors.mutedForeground} />
+            </TouchableOpacity>
+
+            {detailsExpanded && (
+              <View style={[styles.detailsBody, { borderTopColor: colors.border }]}>
+                {[
+                  { label: "Rate", value: `1 ${fromSymbol} = ${rate.toFixed(rate > 1 ? 4 : 8)} ${toSymbol}` },
+                  { label: "Min. Received", value: `${minReceived.toLocaleString("en-US", { minimumFractionDigits: 4, maximumFractionDigits: 8 })} ${toSymbol}`, green: true },
+                  { label: "Slippage Tolerance", value: `${slippage}%` },
+                  { label: "Network Fee", value: `$${fee.toFixed(4)}`, sub: "0.1%" },
+                  { label: "Price Impact", value: "< 0.01%", green: true },
+                  { label: "Route", value: `${fromSymbol} → ${toSymbol}` },
+                ].map((d, i) => (
+                  <View key={d.label} style={[styles.detailRow, { borderTopColor: colors.border, borderTopWidth: i === 0 ? 0 : StyleSheet.hairlineWidth }]}>
+                    <Text style={[styles.detailLabel, { color: colors.mutedForeground }]}>{d.label}</Text>
+                    <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
+                      {d.sub && <Text style={{ fontSize: 10, fontFamily: "Inter_400Regular", color: colors.mutedForeground }}>{d.sub}</Text>}
+                      <Text style={[styles.detailValue, { color: d.green ? "#0ECB81" : colors.foreground }]}>{d.value}</Text>
+                    </View>
+                  </View>
+                ))}
+              </View>
+            )}
           </View>
         )}
 
         {/* ── Swap button ── */}
         <TouchableOpacity
           style={[styles.swapBtn, {
-            backgroundColor: numAmount > 0 ? colors.primary : colors.secondary,
-            opacity: swapping ? 0.7 : 1,
+            backgroundColor: insufficient ? "#F6465D10" : btnEnabled ? colors.primary : colors.secondary,
+            borderWidth: insufficient ? 1 : 0,
+            borderColor: insufficient ? "#F6465D30" : "transparent",
+            opacity: swapping ? 0.8 : 1,
           }]}
           onPress={handleSwap}
-          disabled={numAmount <= 0 || swapping}
+          disabled={!btnEnabled}
           activeOpacity={0.85}
         >
           {swapping ? (
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-              <Feather name="loader" size={16} color={colors.primaryForeground} />
-              <Text style={[styles.swapBtnText, { color: colors.primaryForeground }]}>Swapping...</Text>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+              <Animated.View style={{ transform: [{ rotate: spinAnim.interpolate({ inputRange: [0, 1], outputRange: ["0deg", "360deg"] }) }] }}>
+                <Feather name="loader" size={16} color={colors.primaryForeground} />
+              </Animated.View>
+              <Text style={[styles.swapBtnText, { color: colors.primaryForeground }]}>Swapping…</Text>
             </View>
           ) : (
-            <Text style={[styles.swapBtnText, { color: numAmount > 0 ? colors.primaryForeground : colors.mutedForeground }]}>
-              {numAmount > 0 ? `Swap ${fromSymbol} → ${toSymbol}` : "Enter an amount"}
+            <Text style={[styles.swapBtnText, {
+              color: insufficient ? "#F6465D" : btnEnabled ? colors.primaryForeground : colors.mutedForeground,
+            }]}>
+              {btnLabel}
             </Text>
           )}
         </TouchableOpacity>
 
-        {/* ── Recent Swaps ── */}
+        {/* ── History ── */}
         {history.length > 0 && (
-          <View style={{ marginTop: 20, gap: 10 }}>
+          <View style={{ marginTop: 28, gap: 12 }}>
             <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-              <Text style={{ fontSize: 14, fontFamily: "Inter_700Bold", color: colors.foreground }}>Recent Swaps</Text>
-              <Text style={{ fontSize: 11, fontFamily: "Inter_400Regular", color: colors.mutedForeground }}>
-                {history.length} total
-              </Text>
+              <Text style={{ fontSize: 15, fontFamily: "Inter_700Bold", color: colors.foreground }}>Swap History</Text>
+              <Text style={{ fontSize: 11, fontFamily: "Inter_400Regular", color: colors.mutedForeground }}>{history.length} total</Text>
             </View>
 
             <View style={[styles.historyCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
@@ -326,33 +378,26 @@ export default function SwapScreen() {
                 const dateStr = d.toLocaleDateString("en-IN", { day: "2-digit", month: "short" });
                 const timeStr = d.toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: true });
                 return (
-                  <View key={rec.id} style={[styles.historyRow, {
-                    borderTopWidth: i === 0 ? 0 : StyleSheet.hairlineWidth,
-                    borderTopColor: colors.border,
-                  }]}>
-                    <View style={[styles.historyIconWrap, { backgroundColor: "#0ECB8115" }]}>
+                  <View key={rec.id} style={[styles.historyRow, { borderTopWidth: i === 0 ? 0 : StyleSheet.hairlineWidth, borderTopColor: colors.border }]}>
+                    <View style={[styles.historyIconWrap, { backgroundColor: "#0ECB8112" }]}>
                       <Feather name="repeat" size={14} color="#0ECB81" />
                     </View>
-                    <View style={{ flex: 1 }}>
+                    <View style={{ flex: 1, gap: 2 }}>
                       <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                        <Text style={{ fontSize: 14, fontFamily: "Inter_700Bold", color: colors.foreground }}>
-                          {rec.fromSymbol}
-                        </Text>
-                        <Feather name="arrow-right" size={12} color={colors.mutedForeground} />
-                        <Text style={{ fontSize: 14, fontFamily: "Inter_700Bold", color: colors.foreground }}>
-                          {rec.toSymbol}
-                        </Text>
+                        <Text style={{ fontSize: 13, fontFamily: "Inter_700Bold", color: colors.foreground }}>{rec.fromSymbol}</Text>
+                        <Feather name="arrow-right" size={11} color={colors.mutedForeground} />
+                        <Text style={{ fontSize: 13, fontFamily: "Inter_700Bold", color: colors.foreground }}>{rec.toSymbol}</Text>
                       </View>
-                      <Text style={{ fontSize: 11, fontFamily: "Inter_400Regular", color: colors.mutedForeground, marginTop: 2 }}>
+                      <Text style={{ fontSize: 11, fontFamily: "Inter_400Regular", color: colors.mutedForeground }}>
                         {dateStr} · {timeStr}
                       </Text>
                     </View>
                     <View style={{ alignItems: "flex-end", gap: 3 }}>
-                      <Text style={{ fontSize: 13, fontFamily: "Inter_700Bold", color: "#0ECB81" }}>
-                        +{rec.toAmount.toFixed(rec.toAmount > 1 ? 4 : 6)} {rec.toSymbol}
+                      <Text style={{ fontSize: 13, fontFamily: "Inter_600SemiBold", color: "#0ECB81" }}>
+                        +{rec.toAmount.toLocaleString("en-US", { maximumFractionDigits: rec.toAmount > 1 ? 4 : 6 })} {rec.toSymbol}
                       </Text>
                       <Text style={{ fontSize: 11, fontFamily: "Inter_400Regular", color: colors.mutedForeground }}>
-                        −{rec.fromAmount.toFixed(rec.fromAmount > 1 ? 4 : 6)} {rec.fromSymbol}
+                        −{rec.fromAmount.toLocaleString("en-US", { maximumFractionDigits: rec.fromAmount > 1 ? 4 : 6 })} {rec.fromSymbol}
                       </Text>
                     </View>
                   </View>
@@ -360,37 +405,17 @@ export default function SwapScreen() {
               })}
             </View>
 
-            {/* Pagination */}
             {totalPages > 1 && (
               <View style={styles.pagination}>
-                <TouchableOpacity
-                  onPress={() => setPage(p => Math.max(0, p - 1))}
-                  disabled={page === 0}
-                  style={[styles.pageBtn, { backgroundColor: colors.secondary, opacity: page === 0 ? 0.4 : 1 }]}
-                >
+                <TouchableOpacity onPress={() => setPage(p => Math.max(0, p - 1))} disabled={page === 0} style={[styles.pageBtn, { backgroundColor: colors.secondary, opacity: page === 0 ? 0.35 : 1 }]}>
                   <Feather name="chevron-left" size={16} color={colors.foreground} />
                 </TouchableOpacity>
-
                 {Array.from({ length: totalPages }).map((_, i) => (
-                  <TouchableOpacity
-                    key={i}
-                    onPress={() => setPage(i)}
-                    style={[styles.pageNumBtn, {
-                      backgroundColor: page === i ? colors.primary : colors.secondary,
-                    }]}
-                  >
-                    <Text style={{ fontSize: 12, fontFamily: "Inter_600SemiBold",
-                      color: page === i ? colors.primaryForeground : colors.mutedForeground }}>
-                      {i + 1}
-                    </Text>
+                  <TouchableOpacity key={i} onPress={() => setPage(i)} style={[styles.pageNumBtn, { backgroundColor: page === i ? colors.primary : colors.secondary }]}>
+                    <Text style={{ fontSize: 12, fontFamily: "Inter_600SemiBold", color: page === i ? colors.primaryForeground : colors.mutedForeground }}>{i + 1}</Text>
                   </TouchableOpacity>
                 ))}
-
-                <TouchableOpacity
-                  onPress={() => setPage(p => Math.min(totalPages - 1, p + 1))}
-                  disabled={page === totalPages - 1}
-                  style={[styles.pageBtn, { backgroundColor: colors.secondary, opacity: page === totalPages - 1 ? 0.4 : 1 }]}
-                >
+                <TouchableOpacity onPress={() => setPage(p => Math.min(totalPages - 1, p + 1))} disabled={page === totalPages - 1} style={[styles.pageBtn, { backgroundColor: colors.secondary, opacity: page === totalPages - 1 ? 0.35 : 1 }]}>
                   <Feather name="chevron-right" size={16} color={colors.foreground} />
                 </TouchableOpacity>
               </View>
@@ -401,28 +426,23 @@ export default function SwapScreen() {
 
       {/* ── Slippage modal ── */}
       <Modal visible={showSlippage} transparent animationType="fade" onRequestClose={() => setShowSlippage(false)}>
-        <TouchableOpacity style={{ flex: 1, backgroundColor: "#00000070" }} activeOpacity={1} onPress={() => setShowSlippage(false)}>
-          <View style={{ position: "absolute", bottom: 0, left: 0, right: 0,
-            backgroundColor: colors.card, borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 24, gap: 16 }}>
-            <View style={{ alignItems: "center" }}>
-              <View style={{ width: 36, height: 4, borderRadius: 2, backgroundColor: colors.border }} />
-            </View>
-            <Text style={{ fontSize: 16, fontFamily: "Inter_700Bold", color: colors.foreground }}>Slippage Tolerance</Text>
-            <Text style={{ fontSize: 13, fontFamily: "Inter_400Regular", color: colors.mutedForeground, lineHeight: 20 }}>
-              Your transaction will revert if the price changes unfavorably by more than this percentage.
+        <TouchableOpacity style={styles.modalOverlay} activeOpacity={1} onPress={() => setShowSlippage(false)}>
+          <View style={[styles.slippageSheet, { backgroundColor: colors.card }]}>
+            <View style={[styles.sheetHandle, { backgroundColor: colors.border }]} />
+            <Text style={[styles.sheetTitle, { color: colors.foreground }]}>Slippage Tolerance</Text>
+            <Text style={[styles.sheetDesc, { color: colors.mutedForeground }]}>
+              Your transaction will revert if the price moves unfavorably by more than this amount.
             </Text>
             <View style={{ flexDirection: "row", gap: 10 }}>
-              {["0.1", "0.5", "1.0"].map(s => (
-                <TouchableOpacity key={s} onPress={() => { setSlippage(s); setShowSlippage(false); }}
-                  style={{ flex: 1, paddingVertical: 14, borderRadius: 12, alignItems: "center",
-                    backgroundColor: slippage === s ? colors.primary : colors.secondary,
-                    borderWidth: 1, borderColor: slippage === s ? colors.primary : colors.border }}>
-                  <Text style={{ fontSize: 15, fontFamily: "Inter_700Bold",
-                    color: slippage === s ? colors.primaryForeground : colors.foreground }}>{s}%</Text>
-                  <Text style={{ fontSize: 10, fontFamily: "Inter_400Regular",
-                    color: slippage === s ? colors.primaryForeground + "99" : colors.mutedForeground, marginTop: 2 }}>
-                    {s === "0.1" ? "Strict" : s === "0.5" ? "Recommended" : "Relaxed"}
-                  </Text>
+              {[{ v: "0.1", label: "Strict" }, { v: "0.5", label: "Default" }, { v: "1.0", label: "Relaxed" }].map(({ v, label }) => (
+                <TouchableOpacity
+                  key={v}
+                  onPress={() => { setSlippage(v); setShowSlippage(false); Haptics.selectionAsync(); }}
+                  style={[styles.slippageOption, { backgroundColor: slippage === v ? colors.primary : colors.secondary, borderColor: slippage === v ? colors.primary : colors.border }]}
+                  activeOpacity={0.8}
+                >
+                  <Text style={{ fontSize: 18, fontFamily: "Inter_700Bold", color: slippage === v ? colors.primaryForeground : colors.foreground }}>{v}%</Text>
+                  <Text style={{ fontSize: 11, fontFamily: "Inter_400Regular", color: slippage === v ? colors.primaryForeground + "CC" : colors.mutedForeground, marginTop: 3 }}>{label}</Text>
                 </TouchableOpacity>
               ))}
             </View>
@@ -430,20 +450,8 @@ export default function SwapScreen() {
         </TouchableOpacity>
       </Modal>
 
-      <CoinPickerModal
-        visible={showFromPicker}
-        onClose={() => setShowFromPicker(false)}
-        onSelect={s => { setFromSymbol(s); setShowFromPicker(false); setAmount(""); }}
-        exclude={toSymbol}
-        title="Pay with"
-      />
-      <CoinPickerModal
-        visible={showToPicker}
-        onClose={() => setShowToPicker(false)}
-        onSelect={s => { setToSymbol(s); setShowToPicker(false); }}
-        exclude={fromSymbol}
-        title="Receive"
-      />
+      <CoinPickerModal visible={showFromPicker} onClose={() => setShowFromPicker(false)} onSelect={s => { setFromSymbol(s); setShowFromPicker(false); setAmount(""); }} exclude={toSymbol} title="Pay with" />
+      <CoinPickerModal visible={showToPicker} onClose={() => setShowToPicker(false)} onSelect={s => { setToSymbol(s); setShowToPicker(false); }} exclude={fromSymbol} title="Receive" />
     </View>
   );
 }
@@ -460,17 +468,18 @@ function CoinPickerModal({ visible, onClose, onSelect, exclude, title }: { visib
     <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
       <View style={[styles.pickerWrapper, { backgroundColor: colors.background, paddingBottom: insets.bottom + 16 }]}>
         <View style={[styles.pickerHeader, { borderBottomColor: colors.border }]}>
-          <TouchableOpacity onPress={onClose}>
-            <Feather name="x" size={22} color={colors.foreground} />
+          <TouchableOpacity onPress={onClose} style={styles.pickerCloseBtn}>
+            <Feather name="x" size={18} color={colors.foreground} />
           </TouchableOpacity>
           <Text style={[styles.pickerTitle, { color: colors.foreground }]}>{title}</Text>
-          <View style={{ width: 22 }} />
+          <View style={{ width: 36 }} />
         </View>
+
         <View style={[styles.pickerSearch, { backgroundColor: colors.secondary, borderColor: colors.border }]}>
           <Feather name="search" size={14} color={colors.mutedForeground} />
           <TextInput
             style={[styles.pickerSearchInput, { color: colors.foreground }]}
-            placeholder="Search token..."
+            placeholder="Search token…"
             placeholderTextColor={colors.mutedForeground}
             value={search}
             onChangeText={setSearch}
@@ -478,10 +487,11 @@ function CoinPickerModal({ visible, onClose, onSelect, exclude, title }: { visib
           />
           {search.length > 0 && (
             <TouchableOpacity onPress={() => setSearch("")}>
-              <Feather name="x" size={14} color={colors.mutedForeground} />
+              <Feather name="x-circle" size={14} color={colors.mutedForeground} />
             </TouchableOpacity>
           )}
         </View>
+
         <ScrollView showsVerticalScrollIndicator={false}>
           {filtered.map(sym => {
             const coin = MARKET_DATA.find(c => c.symbol === sym);
@@ -490,14 +500,18 @@ function CoinPickerModal({ visible, onClose, onSelect, exclude, title }: { visib
             const price = liveP > 0 ? liveP : (COIN_PRICES[sym] ?? 1);
             const change24h = ticker ? ticker.change24h : (coin?.change24h ?? 0);
             return (
-              <TouchableOpacity key={sym} style={[styles.pickerItem, { borderBottomColor: colors.border }]}
-                onPress={() => { onSelect(sym); setSearch(""); }} activeOpacity={0.7}>
+              <TouchableOpacity
+                key={sym}
+                style={[styles.pickerItem, { borderBottomColor: colors.border }]}
+                onPress={() => { onSelect(sym); setSearch(""); Haptics.selectionAsync(); }}
+                activeOpacity={0.7}
+              >
                 {coin ? <CoinLogo logo={coin.logo} color={coin.color} size={42} /> : <View style={{ width: 42 }} />}
-                <View style={{ flex: 1 }}>
+                <View style={{ flex: 1, gap: 2 }}>
                   <Text style={[styles.pickerItemSymbol, { color: colors.foreground }]}>{sym}</Text>
                   <Text style={[styles.pickerItemName, { color: colors.mutedForeground }]}>{coin?.name ?? sym}</Text>
                 </View>
-                <View style={{ alignItems: "flex-end" }}>
+                <View style={{ alignItems: "flex-end", gap: 3 }}>
                   <Text style={[styles.pickerItemPrice, { color: colors.foreground }]}>${formatPrice(price)}</Text>
                   <Text style={[styles.pickerItemChange, { color: change24h >= 0 ? "#0ECB81" : "#F6465D" }]}>
                     {change24h >= 0 ? "+" : ""}{change24h.toFixed(2)}%
@@ -514,47 +528,72 @@ function CoinPickerModal({ visible, onClose, onSelect, exclude, title }: { visib
 
 const styles = StyleSheet.create({
   screen: { flex: 1 },
-  header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 20, paddingBottom: 14 },
-  title: { fontSize: 24, fontFamily: "Inter_700Bold" },
+  header: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 20, paddingBottom: 12 },
+  title: { fontSize: 22, fontFamily: "Inter_700Bold" },
+  subtitle: { fontSize: 12, fontFamily: "Inter_400Regular", marginTop: 1 },
   headerRight: { flexDirection: "row", alignItems: "center", gap: 8 },
-  feeBadge: { flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 20 },
-  iconBtn: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center" },
-  swapCard: { padding: 18, borderRadius: 20, gap: 12 },
-  cardLabelRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  cardLabel: { fontSize: 12, fontFamily: "Inter_600SemiBold", letterSpacing: 0.5, textTransform: "uppercase" },
-  tokenAmountRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
-  tokenPill: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 12, paddingVertical: 9, borderRadius: 24 },
-  tokenSymbolText: { fontSize: 16, fontFamily: "Inter_700Bold" },
-  bigAmountInput: { flex: 1, fontSize: 30, fontFamily: "Inter_700Bold", marginLeft: 8 },
-  bigReceiveText: { flex: 1, fontSize: 30, fontFamily: "Inter_700Bold", textAlign: "right" },
-  balanceFooter: { flexDirection: "row", justifyContent: "space-between", alignItems: "center" },
-  balanceHint: { fontSize: 12, fontFamily: "Inter_400Regular" },
-  pctBtns: { flexDirection: "row", gap: 6 },
-  pctBtn: { paddingHorizontal: 9, paddingVertical: 4, borderRadius: 8 },
-  pctBtnText: { fontSize: 11, fontFamily: "Inter_700Bold" },
-  usdHint: { fontSize: 12, fontFamily: "Inter_400Regular" },
-  flipRow: { flexDirection: "row", alignItems: "center", paddingHorizontal: 6, marginVertical: 4 },
-  flipLine: { flex: 1, height: 1 },
-  flipBtn: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center", marginHorizontal: 12 },
-  rateBadge: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 16, paddingVertical: 8, borderRadius: 24 },
-  rateLiveDot: { width: 6, height: 6, borderRadius: 3 },
-  rateText: { fontSize: 12, fontFamily: "Inter_600SemiBold" },
-  detailCard: { borderRadius: 18, overflow: "hidden", borderWidth: StyleSheet.hairlineWidth },
-  detailRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingHorizontal: 16, paddingVertical: 11 },
+  settingsBtn: { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 10, paddingVertical: 7, borderRadius: 20, borderWidth: StyleSheet.hairlineWidth },
+  slippageBtnText: { fontSize: 12, fontFamily: "Inter_600SemiBold" },
+  liveBadge: { flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 20, borderWidth: 1 },
+  liveDot: { width: 6, height: 6, borderRadius: 3 },
+  liveBadgeText: { fontSize: 11, fontFamily: "Inter_600SemiBold" },
+
+  swapCard: { borderRadius: 20, borderWidth: StyleSheet.hairlineWidth, padding: 18, gap: 14 },
+  cardTopRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  cardLabel: { fontSize: 11, fontFamily: "Inter_600SemiBold", letterSpacing: 0.6, textTransform: "uppercase" },
+  usdEquiv: { fontSize: 12, fontFamily: "Inter_400Regular" },
+  tokenRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 },
+  tokenSelector: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 12, paddingVertical: 10, borderRadius: 28, borderWidth: StyleSheet.hairlineWidth },
+  tokenSymbol: { fontSize: 16, fontFamily: "Inter_700Bold" },
+  amountInput: { flex: 1, fontSize: 32, fontFamily: "Inter_700Bold", padding: 0 },
+  receiveAmount: { flex: 1, fontSize: 32, fontFamily: "Inter_700Bold", textAlign: "right" },
+  balanceRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between" },
+  balanceText: { fontSize: 11, fontFamily: "Inter_400Regular" },
+  pctRow: { flexDirection: "row", gap: 5 },
+  pctBtn: { paddingHorizontal: 9, paddingVertical: 5, borderRadius: 8, borderWidth: StyleSheet.hairlineWidth },
+  pctBtnText: { fontSize: 11, fontFamily: "Inter_600SemiBold" },
+  errorBanner: { flexDirection: "row", alignItems: "center", gap: 6, backgroundColor: "#F6465D0D", borderRadius: 8, paddingHorizontal: 10, paddingVertical: 7 },
+  errorText: { fontSize: 12, fontFamily: "Inter_500Medium", color: "#F6465D" },
+
+  flipContainer: { flexDirection: "row", alignItems: "center", paddingVertical: 2 },
+  flipDivider: { flex: 1, height: StyleSheet.hairlineWidth },
+  flipBtn: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center", marginHorizontal: 14, borderWidth: 1.5 },
+
+  rateRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", borderRadius: 12, paddingHorizontal: 14, paddingVertical: 10, marginTop: 10 },
+  rateText: { fontSize: 12, fontFamily: "Inter_500Medium" },
+  feePill: { flexDirection: "row", alignItems: "center", gap: 3, paddingHorizontal: 7, paddingVertical: 3, borderRadius: 6, borderWidth: 1 },
+  feePillText: { fontSize: 10, fontFamily: "Inter_600SemiBold" },
+
+  detailsCard: { marginTop: 10, borderRadius: 16, borderWidth: StyleSheet.hairlineWidth, overflow: "hidden" },
+  detailsToggleRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 14, paddingVertical: 13 },
+  detailsToggleText: { fontSize: 12, fontFamily: "Inter_500Medium" },
+  detailsBody: { borderTopWidth: StyleSheet.hairlineWidth },
+  detailRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingHorizontal: 14, paddingVertical: 11 },
   detailLabel: { fontSize: 12, fontFamily: "Inter_400Regular" },
   detailValue: { fontSize: 12, fontFamily: "Inter_600SemiBold" },
-  swapBtn: { padding: 18, borderRadius: 18, alignItems: "center", marginTop: 4 },
+
+  swapBtn: { marginTop: 14, borderRadius: 18, paddingVertical: 18, alignItems: "center", justifyContent: "center" },
   swapBtnText: { fontSize: 16, fontFamily: "Inter_700Bold" },
-  historyCard: { borderRadius: 18, overflow: "hidden", borderWidth: StyleSheet.hairlineWidth },
+
+  historyCard: { borderRadius: 18, borderWidth: StyleSheet.hairlineWidth, overflow: "hidden" },
   historyRow: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, paddingVertical: 14 },
   historyIconWrap: { width: 38, height: 38, borderRadius: 19, alignItems: "center", justifyContent: "center" },
-  pagination: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, paddingTop: 4 },
+  pagination: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8 },
   pageBtn: { width: 36, height: 36, borderRadius: 10, alignItems: "center", justifyContent: "center" },
   pageNumBtn: { minWidth: 36, height: 36, borderRadius: 10, alignItems: "center", justifyContent: "center", paddingHorizontal: 10 },
+
+  modalOverlay: { flex: 1, backgroundColor: "#00000080", justifyContent: "flex-end" },
+  slippageSheet: { borderTopLeftRadius: 24, borderTopRightRadius: 24, padding: 24, gap: 16 },
+  sheetHandle: { alignSelf: "center", width: 36, height: 4, borderRadius: 2 },
+  sheetTitle: { fontSize: 17, fontFamily: "Inter_700Bold" },
+  sheetDesc: { fontSize: 13, fontFamily: "Inter_400Regular", lineHeight: 20 },
+  slippageOption: { flex: 1, paddingVertical: 16, borderRadius: 14, alignItems: "center", borderWidth: 1 },
+
   pickerWrapper: { flex: 1 },
-  pickerHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", padding: 16, borderBottomWidth: StyleSheet.hairlineWidth },
+  pickerHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16, paddingVertical: 14, borderBottomWidth: StyleSheet.hairlineWidth },
+  pickerCloseBtn: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center" },
   pickerTitle: { fontSize: 16, fontFamily: "Inter_700Bold" },
-  pickerSearch: { flexDirection: "row", alignItems: "center", gap: 8, margin: 16, padding: 12, borderRadius: 14, borderWidth: StyleSheet.hairlineWidth },
+  pickerSearch: { flexDirection: "row", alignItems: "center", gap: 8, margin: 16, paddingHorizontal: 14, paddingVertical: 12, borderRadius: 14, borderWidth: StyleSheet.hairlineWidth },
   pickerSearchInput: { flex: 1, fontSize: 14, fontFamily: "Inter_400Regular" },
   pickerItem: { flexDirection: "row", alignItems: "center", gap: 14, paddingHorizontal: 16, paddingVertical: 14, borderBottomWidth: StyleSheet.hairlineWidth },
   pickerItemSymbol: { fontSize: 15, fontFamily: "Inter_700Bold" },
