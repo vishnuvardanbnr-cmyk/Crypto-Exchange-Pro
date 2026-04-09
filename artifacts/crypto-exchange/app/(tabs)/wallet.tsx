@@ -87,17 +87,27 @@ export default function WalletScreen() {
     if (user) fetchBalances();
   }, [user, fetchBalances]));
 
-  // CEX: real user wallet balances from DB
-  const cexSource = userBalances
-    .map((b) => {
-      const lp = getPrice(b.coin);
-      const total = b.available + b.locked;
-      const usdValue = lp > 0 ? total * lp : 0;
-      const color = COIN_COLORS[b.coin] ?? "#848E9C";
-      return { symbol: b.coin, name: COIN_NAMES[b.coin] ?? b.coin, balance: total, usdValue, change24h: 0, color, logo: "", locked: b.locked };
-    })
-    .filter((a) => a.balance > 0)
-    .sort((a, b) => b.usdValue - a.usdValue);
+  // All supported CEX coins — always shown even at zero balance
+  const ALL_CEX_COINS = [
+    "BTC","ETH","BNB","SOL","USDT","USDC","XRP","ADA","DOGE","AVAX",
+    "TRX","LTC","MATIC","LINK","ATOM",
+  ];
+
+  // CEX: merge DB balances with full coin list so every coin is visible
+  const cexSource = ALL_CEX_COINS.map((sym) => {
+    const dbRow = userBalances.find((b) => b.coin === sym);
+    const total = dbRow ? dbRow.available + dbRow.locked : 0;
+    const locked = dbRow ? dbRow.locked : 0;
+    const lp = getPrice(sym);
+    const usdValue = lp > 0 ? total * lp : 0;
+    const color = COIN_COLORS[sym] ?? "#848E9C";
+    return { symbol: sym, name: COIN_NAMES[sym] ?? sym, balance: total, usdValue, change24h: 0, color, logo: "", locked, price: lp };
+  }).sort((a, b) => {
+    // Coins with balance come first, sorted by USD value; zero-balance coins below sorted by symbol
+    if (a.balance > 0 && b.balance === 0) return -1;
+    if (a.balance === 0 && b.balance > 0) return 1;
+    return b.usdValue - a.usdValue;
+  });
 
   const liveCexTotal = cexSource.reduce((s, a) => s + a.usdValue, 0);
 
@@ -330,68 +340,63 @@ export default function WalletScreen() {
 
           <View style={styles.sectionHeader}>
             <Text style={[styles.sectionTitle, { color: colors.mutedForeground }]}>
-              {activeTab === "CEX" ? "ASSETS" : "TOKENS"} · {balances.length}
+              {activeTab === "CEX"
+                ? `ASSETS · ${cexSource.filter(c => c.balance > 0).length > 0 ? `${cexSource.filter(c => c.balance > 0).length} funded` : assetSearch ? `${balances.length}` : `${cexSource.length} supported`}`
+                : `TOKENS · ${dexSource.length}`}
             </Text>
             <TouchableOpacity>
               <Text style={[styles.sectionAction, { color: colors.primary }]}>Manage</Text>
             </TouchableOpacity>
           </View>
 
-          {balances.length === 0 ? (
+          {activeTab === "CEX" && walletLoading && userBalances.length === 0 ? (
             <View style={styles.emptyState}>
-              {activeTab === "CEX" && walletLoading ? (
-                <ActivityIndicator color={colors.primary} size="large" />
-              ) : activeTab === "CEX" && !user ? (
-                <>
-                  <View style={{ width: 72, height: 72, borderRadius: 36, backgroundColor: colors.card, alignItems: "center", justifyContent: "center", marginBottom: 8 }}>
-                    <Feather name="user" size={32} color={colors.mutedForeground} />
-                  </View>
-                  <Text style={[styles.emptyTitle, { color: colors.foreground }]}>Sign in to view balance</Text>
-                  <Text style={[styles.emptyText, { color: colors.mutedForeground }]}>
-                    Create an account or sign in to deposit funds and start trading.
-                  </Text>
-                  <TouchableOpacity
-                    style={[styles.emptyBtn, { backgroundColor: colors.primary }]}
-                    onPress={() => router.push("/auth")}
-                    activeOpacity={0.88}
-                  >
-                    <Feather name="user" size={14} color={colors.primaryForeground} />
-                    <Text style={[styles.emptyBtnText, { color: colors.primaryForeground }]}>Sign In / Register</Text>
-                  </TouchableOpacity>
-                </>
-              ) : (
-                <>
-                  <View style={{ width: 72, height: 72, borderRadius: 36, backgroundColor: colors.card, alignItems: "center", justifyContent: "center", marginBottom: 8 }}>
-                    <Feather name={assetSearch ? "search" : (activeTab === "DEX" ? "database" : "inbox")} size={32} color={colors.mutedForeground} />
-                  </View>
-                  <Text style={[styles.emptyTitle, { color: colors.foreground }]}>
-                    {assetSearch ? "No results" : "No funds yet"}
-                  </Text>
-                  <Text style={[styles.emptyText, { color: colors.mutedForeground }]}>
-                    {assetSearch
-                      ? `No currency matches "${assetSearch}"`
-                      : activeTab === "DEX"
-                      ? "Move assets from your exchange wallet to get started."
-                      : "Deposit crypto to get started. Tap Deposit below."}
-                  </Text>
-                  {activeTab === "CEX" && !assetSearch && (
-                    <TouchableOpacity
-                      style={[styles.emptyBtn, { backgroundColor: colors.success }]}
-                      onPress={() => { setDepositStep("coin"); setDepositCoin(""); setDepositAddr(null); setShowDeposit(true); }}
-                      activeOpacity={0.88}
-                    >
-                      <Feather name="download" size={14} color="#fff" />
-                      <Text style={[styles.emptyBtnText, { color: "#fff" }]}>Deposit Now</Text>
-                    </TouchableOpacity>
-                  )}
-                </>
-              )}
+              <ActivityIndicator color={colors.primary} size="large" />
+            </View>
+          ) : activeTab === "CEX" && !user ? (
+            <View style={styles.emptyState}>
+              <View style={{ width: 72, height: 72, borderRadius: 36, backgroundColor: colors.card, alignItems: "center", justifyContent: "center", marginBottom: 8 }}>
+                <Feather name="user" size={32} color={colors.mutedForeground} />
+              </View>
+              <Text style={[styles.emptyTitle, { color: colors.foreground }]}>Sign in to view balance</Text>
+              <Text style={[styles.emptyText, { color: colors.mutedForeground }]}>
+                Create an account or sign in to deposit funds and start trading.
+              </Text>
+              <TouchableOpacity
+                style={[styles.emptyBtn, { backgroundColor: colors.primary }]}
+                onPress={() => router.push("/auth")}
+                activeOpacity={0.88}
+              >
+                <Feather name="user" size={14} color={colors.primaryForeground} />
+                <Text style={[styles.emptyBtnText, { color: colors.primaryForeground }]}>Sign In / Register</Text>
+              </TouchableOpacity>
+            </View>
+          ) : balances.length === 0 ? (
+            <View style={styles.emptyState}>
+              <View style={{ width: 72, height: 72, borderRadius: 36, backgroundColor: colors.card, alignItems: "center", justifyContent: "center", marginBottom: 8 }}>
+                <Feather name="search" size={32} color={colors.mutedForeground} />
+              </View>
+              <Text style={[styles.emptyTitle, { color: colors.foreground }]}>No results</Text>
+              <Text style={[styles.emptyText, { color: colors.mutedForeground }]}>No currency matches "{assetSearch}"</Text>
+            </View>
+          ) : activeTab === "DEX" && dexSource.length === 0 && !assetSearch ? (
+            <View style={styles.emptyState}>
+              <View style={{ width: 72, height: 72, borderRadius: 36, backgroundColor: colors.card, alignItems: "center", justifyContent: "center", marginBottom: 8 }}>
+                <Feather name="database" size={32} color={colors.mutedForeground} />
+              </View>
+              <Text style={[styles.emptyTitle, { color: colors.foreground }]}>No tokens yet</Text>
+              <Text style={[styles.emptyText, { color: colors.mutedForeground }]}>Move assets from your exchange wallet to get started.</Text>
             </View>
           ) : (
             <View style={[styles.assetList, { backgroundColor: colors.card, marginHorizontal: 16, borderRadius: 16 }]}>
               {balances.map((coin, index) => {
-                const pct = totalUsd > 0 ? (coin.usdValue / totalUsd) * 100 : 0;
-                const isPos = coin.change24h >= 0;
+                const hasBalance = coin.balance > 0;
+                const coinPrice = (coin as any).price ?? 0;
+                const fmtPrice = coinPrice > 0
+                  ? coinPrice >= 1
+                    ? `$${coinPrice.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+                    : `$${coinPrice.toFixed(6)}`
+                  : "—";
                 return (
                   <View
                     key={coin.symbol}
@@ -404,24 +409,35 @@ export default function WalletScreen() {
                     <CoinLogo logo={coin.logo} color={coin.color} size={44} />
                     <View style={{ flex: 1, gap: 3 }}>
                       <View style={styles.assetTopRow}>
-                        <Text style={[styles.assetSymbol, { color: colors.foreground }]}>{coin.symbol}</Text>
-                        <Text style={[styles.assetUsd, { color: colors.foreground }]}>
-                          {hideBalance ? "••••" : `$${coin.usdValue.toFixed(2)}`}
-                        </Text>
-                      </View>
-                      <View style={styles.assetBottomRow}>
-                        <Text style={[styles.assetBalance, { color: colors.mutedForeground }]}>
-                          {hideBalance ? "•••" : coin.balance.toFixed(coin.balance > 100 ? 2 : 6)}
-                        </Text>
-                        <View style={styles.assetRight}>
-                          <Text style={[styles.assetPct, { color: colors.mutedForeground }]}>{pct.toFixed(1)}%</Text>
-                          <View style={[styles.changePill, { backgroundColor: isPos ? colors.success + "18" : colors.destructive + "18" }]}>
-                            <Text style={[styles.changeVal, { color: isPos ? colors.success : colors.destructive }]}>
-                              {isPos ? "+" : ""}{coin.change24h.toFixed(2)}%
-                            </Text>
-                          </View>
+                        <View>
+                          <Text style={[styles.assetSymbol, { color: colors.foreground }]}>{coin.symbol}</Text>
+                          <Text style={[styles.assetBalance, { color: colors.mutedForeground }]}>{coin.name}</Text>
+                        </View>
+                        <View style={{ alignItems: "flex-end", gap: 2 }}>
+                          <Text style={[styles.assetUsd, { color: colors.foreground }]}>
+                            {hideBalance
+                              ? "••••"
+                              : hasBalance
+                                ? `$${coin.usdValue.toFixed(2)}`
+                                : fmtPrice}
+                          </Text>
+                          <Text style={[styles.assetBalance, { color: hasBalance ? colors.mutedForeground : colors.mutedForeground + "80" }]}>
+                            {hideBalance
+                              ? "•••"
+                              : hasBalance
+                                ? `${coin.balance.toFixed(coin.balance > 100 ? 4 : 6)} ${coin.symbol}`
+                                : "0.00"}
+                          </Text>
                         </View>
                       </View>
+                      {hasBalance && (
+                        <View style={[styles.priceRow, { borderTopColor: colors.border + "60" }]}>
+                          <Text style={[styles.assetPct, { color: colors.mutedForeground }]}>Price: {fmtPrice}</Text>
+                          <Text style={[styles.assetPct, { color: colors.mutedForeground }]}>
+                            Value: ${coin.usdValue.toFixed(2)}
+                          </Text>
+                        </View>
+                      )}
                     </View>
                   </View>
                 );
@@ -985,6 +1001,7 @@ const styles = StyleSheet.create({
   assetRight: { flexDirection: "row", alignItems: "center", gap: 8 },
   assetPct: { fontSize: 11, fontFamily: "Inter_400Regular" },
   changePill: { paddingHorizontal: 7, paddingVertical: 2, borderRadius: 4 },
+  priceRow: { flexDirection: "row", justifyContent: "space-between", paddingTop: 4, marginTop: 2, borderTopWidth: StyleSheet.hairlineWidth },
   changeVal: { fontSize: 11, fontFamily: "Inter_600SemiBold" },
   txList: { overflow: "hidden" },
   txItem: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 13, paddingHorizontal: 16 },
