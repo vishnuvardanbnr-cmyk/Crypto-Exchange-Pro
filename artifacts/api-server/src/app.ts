@@ -3,7 +3,7 @@ import cors from "cors";
 import pinoHttp from "pino-http";
 import router from "./routes";
 import { logger } from "./lib/logger";
-import { initTradableCoins, initP2P, initNotifications, initAdminUsers, initKyc, initCustomAssets, initLiquidityWallets, initMMBot, initDepositScanLog } from "./lib/db";
+import { initTradableCoins, initP2P, initNotifications, initAdminUsers, initKyc, initCustomAssets, initLiquidityWallets, initMMBot, initDepositScanLog, initReferral } from "./lib/db";
 
 initTradableCoins().catch((e) => logger.error(e, "initTradableCoins failed"));
 initP2P().catch((e) => logger.error(e, "initP2P failed"));
@@ -14,6 +14,7 @@ initCustomAssets().catch((e) => logger.error(e, "initCustomAssets failed"));
 initLiquidityWallets().catch((e) => logger.error(e, "initLiquidityWallets failed"));
 initMMBot().catch((e) => logger.error(e, "initMMBot failed"));
 initDepositScanLog().catch((e) => logger.error(e, "initDepositScanLog failed"));
+initReferral().catch((e) => logger.error(e, "initReferral failed"));
 
 const app: Express = express();
 

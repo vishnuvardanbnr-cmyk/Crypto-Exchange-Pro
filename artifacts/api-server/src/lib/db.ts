@@ -266,6 +266,65 @@ export async function initAdminUsers() {
   `);
 }
 
+export async function initReferral() {
+  await query(`
+    CREATE TABLE IF NOT EXISTS referral_events (
+      id SERIAL PRIMARY KEY,
+      name VARCHAR(100) NOT NULL,
+      description TEXT,
+      reward_type VARCHAR(30) NOT NULL DEFAULT 'fixed_usdt',
+      referrer_reward NUMERIC(18,8) NOT NULL DEFAULT 10,
+      referrer_coin VARCHAR(20) NOT NULL DEFAULT 'USDT',
+      referee_bonus NUMERIC(18,8) NOT NULL DEFAULT 0,
+      referee_coin VARCHAR(20) NOT NULL DEFAULT 'USDT',
+      kickback_rate NUMERIC(5,2) NOT NULL DEFAULT 0,
+      min_trade_volume NUMERIC(18,8) NOT NULL DEFAULT 0,
+      kyc_required BOOLEAN NOT NULL DEFAULT false,
+      max_referrals_per_user INTEGER NOT NULL DEFAULT 0,
+      total_budget NUMERIC(18,8) NOT NULL DEFAULT 0,
+      spent_budget NUMERIC(18,8) NOT NULL DEFAULT 0,
+      starts_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      ends_at TIMESTAMPTZ,
+      is_active BOOLEAN NOT NULL DEFAULT true,
+      created_at TIMESTAMPTZ DEFAULT NOW(),
+      updated_at TIMESTAMPTZ DEFAULT NOW()
+    )
+  `);
+  await query(`
+    CREATE TABLE IF NOT EXISTS referral_codes (
+      id SERIAL PRIMARY KEY,
+      user_id VARCHAR(255) NOT NULL UNIQUE,
+      code VARCHAR(20) NOT NULL UNIQUE,
+      custom_code VARCHAR(20),
+      total_referrals INTEGER NOT NULL DEFAULT 0,
+      qualified_referrals INTEGER NOT NULL DEFAULT 0,
+      total_earned NUMERIC(18,8) NOT NULL DEFAULT 0,
+      created_at TIMESTAMPTZ DEFAULT NOW()
+    )
+  `);
+  await query(`CREATE INDEX IF NOT EXISTS referral_codes_code_idx ON referral_codes (code)`);
+  await query(`
+    CREATE TABLE IF NOT EXISTS referral_records (
+      id SERIAL PRIMARY KEY,
+      referrer_id VARCHAR(255) NOT NULL,
+      referee_id VARCHAR(255) NOT NULL,
+      code VARCHAR(20) NOT NULL,
+      event_id INTEGER REFERENCES referral_events(id),
+      status VARCHAR(20) NOT NULL DEFAULT 'pending'
+        CHECK (status IN ('pending','qualified','rewarded','expired')),
+      trade_volume NUMERIC(18,8) NOT NULL DEFAULT 0,
+      referrer_reward NUMERIC(18,8) NOT NULL DEFAULT 0,
+      referee_bonus NUMERIC(18,8) NOT NULL DEFAULT 0,
+      created_at TIMESTAMPTZ DEFAULT NOW(),
+      qualified_at TIMESTAMPTZ,
+      rewarded_at TIMESTAMPTZ,
+      UNIQUE (referrer_id, referee_id)
+    )
+  `);
+  await query(`CREATE INDEX IF NOT EXISTS referral_records_referrer_idx ON referral_records (referrer_id)`);
+  await query(`CREATE INDEX IF NOT EXISTS referral_records_referee_idx ON referral_records (referee_id)`);
+}
+
 export async function initTradableCoins() {
   await query(`
     CREATE TABLE IF NOT EXISTS tradable_coins (

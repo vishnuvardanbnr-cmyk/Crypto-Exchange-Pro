@@ -16,6 +16,8 @@ import authRouter from "./auth";
 import kycRouter from "./kyc";
 import adminAssetsRouter from "./adminAssets";
 import adminLiquidityRouter from "./adminLiquidity";
+import referralRouter from "./referral";
+import adminReferralRouter from "./adminReferral";
 
 const router: IRouter = Router();
 
@@ -36,5 +38,7 @@ router.use(authRouter);
 router.use(kycRouter);
 router.use(adminAssetsRouter);
 router.use(adminLiquidityRouter);
+router.use(referralRouter);
+router.use(adminReferralRouter);
 
 export default router;
