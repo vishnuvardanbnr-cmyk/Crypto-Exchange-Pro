@@ -212,7 +212,7 @@ export default function TradeScreen() {
                 </TouchableOpacity>
               ))}
             </ScrollView>
-            <PriceChart symbol={selectedBase} interval={timeFrame} height={240} />
+            <PriceChart symbol={selectedBase} interval={timeFrame} livePrice={marketPrice} height={240} />
           </>
         ) : chartTab === "book" ? (
           <View style={styles.orderBook}>
